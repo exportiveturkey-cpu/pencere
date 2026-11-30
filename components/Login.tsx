@@ -34,6 +34,14 @@ import shadingPreviewVilla from '../src/assets/images/shading_preview_villa_1796
  */
 const PROMO_VIDEO_URL = 'https://vimeo.com/1251217731?fl=ip&fe=ec';
 
+/**
+ * Web3Forms (https://web3forms.com) or Formspree (https://formspree.io) configuration.
+ * Set VITE_WEB3FORMS_KEY or VITE_FORMSPREE_ENDPOINT in your .env / Vercel Environment Variables,
+ * or paste your public Web3Forms Access Key / Formspree endpoint URL directly below.
+ */
+const WEB3FORMS_ACCESS_KEY = (import.meta as any).env?.VITE_WEB3FORMS_KEY || '90ce238f-39db-4c97-b5ae-0ff8441fec65';
+const FORMSPREE_ENDPOINT = (import.meta as any).env?.VITE_FORMSPREE_ENDPOINT || '';
+
 interface LoginProps {
   lang: Language;
   onLogin: (licenseKey: string) => Promise<{ success: boolean; isExpired?: boolean } | boolean>;
@@ -99,7 +107,9 @@ const Login: React.FC<LoginProps> = ({ lang, onLogin, theme = 'light', onToggleL
   const [reqContact, setReqContact] = useState('');
   const [reqScope, setReqScope] = useState<'all' | 'aluminum' | 'pvc' | 'shading'>('all');
   const [reqError, setReqError] = useState('');
+  const [reqSending, setReqSending] = useState(false);
   const [reqSubmitted, setReqSubmitted] = useState(false);
+  const [reqDeliveryMode, setReqDeliveryMode] = useState<'api' | 'manual' | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
 
   const keyInputRef = useRef<HTMLInputElement>(null);
@@ -202,8 +212,16 @@ const Login: React.FC<LoginProps> = ({ lang, onLogin, theme = 'light', onToggleL
     }
   };
 
-  const handleDemoRequestSubmit = (e: React.FormEvent) => {
+  const scopeLabels: Record<string, { tr: string; en: string }> = {
+    all: { tr: 'Tümü (Alüminyum + PVC + Gölgelendirme)', en: 'All-in-One (Aluminum + PVC + Shading)' },
+    aluminum: { tr: 'Alüminyum Doğrama & Cephe', en: 'Aluminum Windows & Facades' },
+    pvc: { tr: 'PVC Kapı & Pencere Sistemleri', en: 'PVC Door & Window Systems' },
+    shading: { tr: 'Bioklimatik Pergola & Gölgelendirme', en: 'Bioclimatic Pergola & Shading' }
+  };
+
+  const handleDemoRequestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (reqSending) return;
     setReqError('');
 
     const trimmedName = reqName.trim();
@@ -229,14 +247,67 @@ const Login: React.FC<LoginProps> = ({ lang, onLogin, theme = 'light', onToggleL
       return;
     }
 
-    setReqSubmitted(true);
-  };
+    const focusLabel = scopeLabels[reqScope][lang];
 
-  const scopeLabels: Record<string, { tr: string; en: string }> = {
-    all: { tr: 'Tümü (Alüminyum + PVC + Gölgelendirme)', en: 'All-in-One (Aluminum + PVC + Shading)' },
-    aluminum: { tr: 'Alüminyum Doğrama & Cephe', en: 'Aluminum Windows & Facades' },
-    pvc: { tr: 'PVC Kapı & Pencere Sistemleri', en: 'PVC Door & Window Systems' },
-    shading: { tr: 'Bioklimatik Pergola & Gölgelendirme', en: 'Bioclimatic Pergola & Shading' }
+    // Send automatically via Web3Forms or Formspree when configured
+    if (WEB3FORMS_ACCESS_KEY || FORMSPREE_ENDPOINT) {
+      setReqSending(true);
+      try {
+        if (WEB3FORMS_ACCESS_KEY) {
+          const response = await fetch('https://api.web3forms.com/submit', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json'
+            },
+            body: JSON.stringify({
+              access_key: WEB3FORMS_ACCESS_KEY,
+              subject: `Alumetric 3-Day Demo Request - ${trimmedCompany}`,
+              from_name: 'Alumetric Web Portal',
+              name: trimmedName,
+              company: trimmedCompany,
+              contact: trimmedContact,
+              product_focus: focusLabel,
+              message: `Ad Soyad: ${trimmedName}\nFirma: ${trimmedCompany}\nİletişim: ${trimmedContact}\nSistem Grubu: ${focusLabel}`,
+              botcheck: ''
+            })
+          });
+          const data = await response.json();
+          if (response.ok && data.success) {
+            setReqDeliveryMode('api');
+            setReqSubmitted(true);
+            return;
+          }
+        } else if (FORMSPREE_ENDPOINT) {
+          const response = await fetch(FORMSPREE_ENDPOINT, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json'
+            },
+            body: JSON.stringify({
+              _subject: `Alumetric 3-Day Demo Request - ${trimmedCompany}`,
+              name: trimmedName,
+              company: trimmedCompany,
+              contact: trimmedContact,
+              product_focus: focusLabel
+            })
+          });
+          if (response.ok) {
+            setReqDeliveryMode('api');
+            setReqSubmitted(true);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to manual email fallback if network fails
+      } finally {
+        setReqSending(false);
+      }
+    }
+
+    setReqDeliveryMode('manual');
+    setReqSubmitted(true);
   };
 
   const mailtoHref = `mailto:alumetric@alumetric.net?subject=${encodeURIComponent(
@@ -1001,10 +1072,20 @@ const Login: React.FC<LoginProps> = ({ lang, onLogin, theme = 'light', onToggleL
 
                         <button
                           type="submit"
-                          className="w-full min-h-[48px] bg-[#0284C7] hover:bg-[#0369A1] text-[#ffffff] font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2"
+                          disabled={reqSending}
+                          className="w-full min-h-[48px] bg-[#0284C7] hover:bg-[#0369A1] text-[#ffffff] font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-wait"
                         >
-                          <Mail size={17} />
-                          <span>{lang === 'tr' ? 'Demo Talebi Oluştur' : 'Create Demo Request'}</span>
+                          {reqSending ? (
+                            <>
+                              <Loader2 size={17} className="animate-spin" />
+                              <span>{lang === 'tr' ? 'Gönderiliyor...' : 'Sending...'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Mail size={17} />
+                              <span>{lang === 'tr' ? 'Demo Talebi Gönder' : 'Submit Demo Request'}</span>
+                            </>
+                          )}
                         </button>
                       </form>
                     ) : (
@@ -1013,48 +1094,69 @@ const Login: React.FC<LoginProps> = ({ lang, onLogin, theme = 'light', onToggleL
                           <Check size={20} className="text-emerald-400 shrink-0 mt-0.5" />
                           <div>
                             <h3 className="text-sm font-bold text-white">
-                              {lang === 'tr' ? 'Demo Talebiniz Hazırlandı' : 'Your Demo Request Is Ready'}
+                              {reqDeliveryMode === 'api'
+                                ? lang === 'tr'
+                                  ? 'Demo Talebiniz Başarıyla İletildi'
+                                  : 'Demo Request Sent Successfully'
+                                : lang === 'tr'
+                                ? 'Demo Talebiniz Hazırlandı'
+                                : 'Your Demo Request Is Ready'}
                             </h3>
                             <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                              {lang === 'tr'
+                              {reqDeliveryMode === 'api'
+                                ? lang === 'tr'
+                                  ? 'Bilgileriniz ekibimize otomatik olarak ulaştı. 3 günlük demo şifreniz en kısa sürede tarafınıza iletilecektir.'
+                                  : 'Your details have been delivered automatically to our team. We will send your 3-day demo key shortly.'
+                                : lang === 'tr'
                                 ? 'Talebinizi doğrudan e-posta istemcinizle iletmek için aşağıdaki butona tıklayın veya bilgileri kopyalayıp alumetric@alumetric.net adresine gönderin.'
                                 : 'Click below to send your request via email, or copy the details and send to alumetric@alumetric.net.'}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex flex-col sm:flex-row gap-3">
-                          <a
-                            href={mailtoHref}
-                            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-[#ffffff] text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
-                          >
-                            <Mail size={15} />
-                            <span>{lang === 'tr' ? 'E-posta ile Gönder' : 'Send via Email'}</span>
-                          </a>
-                          <button
-                            type="button"
-                            onClick={handleCopySummary}
-                            className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-700 hover:border-slate-600 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
-                          >
-                            {copiedSummary ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
-                            <span>
-                              {copiedSummary
-                                ? lang === 'tr'
-                                  ? 'Kopyalandı'
-                                  : 'Copied'
-                                : lang === 'tr'
-                                ? 'Bilgileri Kopyala'
-                                : 'Copy Details'}
-                            </span>
-                          </button>
-                        </div>
+                        {reqDeliveryMode !== 'api' && (
+                          <div className="flex flex-col sm:flex-row gap-3">
+                            <a
+                              href={mailtoHref}
+                              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-[#ffffff] text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                            >
+                              <Mail size={15} />
+                              <span>{lang === 'tr' ? 'E-posta ile Gönder' : 'Send via Email'}</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={handleCopySummary}
+                              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-700 hover:border-slate-600 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                            >
+                              {copiedSummary ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
+                              <span>
+                                {copiedSummary
+                                  ? lang === 'tr'
+                                    ? 'Kopyalandı'
+                                    : 'Copied'
+                                  : lang === 'tr'
+                                  ? 'Bilgileri Kopyala'
+                                  : 'Copy Details'}
+                              </span>
+                            </button>
+                          </div>
+                        )}
 
                         <button
                           type="button"
-                          onClick={() => setReqSubmitted(false)}
+                          onClick={() => {
+                            setReqSubmitted(false);
+                            setReqDeliveryMode(null);
+                          }}
                           className="text-xs text-slate-400 hover:text-white underline"
                         >
-                          {lang === 'tr' ? 'Bilgileri düzenle' : 'Edit details'}
+                          {reqDeliveryMode === 'api'
+                            ? lang === 'tr'
+                              ? 'Yeni talep oluştur'
+                              : 'Submit another request'
+                            : lang === 'tr'
+                            ? 'Bilgileri düzenle'
+                            : 'Edit details'}
                         </button>
                       </div>
                     )}
