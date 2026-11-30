@@ -585,7 +585,15 @@ const App: React.FC = () => {
   }
 
   if (!isAuthenticated) {
-      return <Login lang={lang} onLogin={handleLogin} theme={theme} />;
+      return (
+        <Login 
+          lang={lang} 
+          onLogin={handleLogin} 
+          theme={theme} 
+          onToggleLang={() => setLang(prev => prev === 'tr' ? 'en' : 'tr')}
+          onToggleTheme={toggleTheme}
+        />
+      );
   }
 
   const activeProject = projects.find(p => p.id === activeProjectId);
