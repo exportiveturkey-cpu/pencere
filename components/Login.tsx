@@ -32,7 +32,7 @@ import shadingPreviewVilla from '../src/assets/images/shading_preview_villa_1796
  * (e.g. 'https://www.youtube.com/watch?v=...' or 'https://vimeo.com/...')
  * When empty, visitors experience the interactive 4-scene product walkthrough.
  */
-const PROMO_VIDEO_URL = 'https://vimeo.com/1251217731?fl=ip&fe=ec';
+const PROMO_VIDEO_URL = 'https://www.youtube.com/watch?v=f1L342kSWsg';
 
 /**
  * Web3Forms (https://web3forms.com) or Formspree (https://formspree.io) configuration.
