@@ -510,10 +510,15 @@ const App: React.FC = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
+    a.style.display = 'none';
     a.href = url;
     a.download = `Alumetric_Backup_${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => {
+      if (a.parentNode) document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 10000);
   };
 
   const handleImportData = async (data: AppData) => {
@@ -599,20 +604,20 @@ const App: React.FC = () => {
   const activeProject = projects.find(p => p.id === activeProjectId);
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-sans selection:bg-blue-600 selection:text-white transition-colors duration-200">
+    <div className={`${view === 'PROJECT_VIEW' ? 'h-screen flex flex-col overflow-hidden print:h-auto print:block print:overflow-visible' : 'min-h-screen flex flex-col'} bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-sans selection:bg-blue-600 selection:text-white transition-colors duration-200`}>
       
       {/* Floating Demo Status Badge */}
       {demoState.isDemo && !demoState.isExpired && (
-        <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white text-xs font-bold py-2 px-4 shadow-md flex items-center justify-between z-40 relative print:hidden">
-          <div className="flex items-center gap-2 mx-auto">
-            <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
+        <div className="shrink-0 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white text-[11px] sm:text-xs font-bold py-2 px-3 sm:px-4 shadow-md flex flex-wrap items-center justify-between gap-2 z-40 relative print:hidden">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mx-auto text-center">
+            <span className="w-2 h-2 rounded-full bg-white animate-ping shrink-0"></span>
             <span>⏱️ {lang === 'tr' ? 'Alumetric 3 Günlük Demo Sürümü' : 'Alumetric 3-Day Trial Version'}</span>
-            <span className="opacity-75">•</span>
+            <span className="opacity-75 hidden sm:inline">•</span>
             <span>{lang === 'tr' ? 'Kalan Süre:' : 'Time Left:'} <strong className="font-mono bg-black/20 px-2 py-0.5 rounded">{formatDemoRemainingTime(demoState.remainingMs || 0, lang)}</strong></span>
           </div>
           <a
             href="mailto:alumetric@alumetric.net?subject=Alumetric%20Tam%20S%C3%BCr%C3%BCm%20Teklifi"
-            className="hidden sm:inline-flex text-[11px] bg-white text-amber-900 font-black px-2.5 py-1 rounded-lg hover:bg-amber-50 transition-all shadow-sm"
+            className="hidden sm:inline-flex text-[11px] bg-white text-amber-900 font-black px-2.5 py-1 rounded-lg hover:bg-amber-50 transition-all shadow-sm shrink-0"
           >
             {lang === 'tr' ? 'Tam Sürüme Geç →' : 'Upgrade to Full →'}
           </a>
@@ -765,23 +770,25 @@ const App: React.FC = () => {
       )}
       
       {view === 'PROJECT_VIEW' && activeProject && (
-        <ProjectView 
-          project={activeProject}
-          systems={systems}
-          accessories={accessories}
-          machines={machines}
-          customers={customers}
-          lang={lang}
-          licenseKey={session.key}
-          onBack={() => setView('DASHBOARD')}
-          onUpdateProject={handleUpdateProject}
-          onAddUnit={() => { setActiveUnit(undefined); setView('EDITOR'); }}
-          onEditUnit={(unit) => { setActiveUnit(unit); setView('EDITOR'); }}
-          onDeleteUnit={handleDeleteUnit}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          isDemo={Boolean(demoState.isDemo || session.isDemo)}
-        />
+        <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden print:block print:h-auto print:overflow-visible">
+          <ProjectView 
+            project={activeProject}
+            systems={systems}
+            accessories={accessories}
+            machines={machines}
+            customers={customers}
+            lang={lang}
+            licenseKey={session.key}
+            onBack={() => setView('DASHBOARD')}
+            onUpdateProject={handleUpdateProject}
+            onAddUnit={() => { setActiveUnit(undefined); setView('EDITOR'); }}
+            onEditUnit={(unit) => { setActiveUnit(unit); setView('EDITOR'); }}
+            onDeleteUnit={handleDeleteUnit}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            isDemo={Boolean(demoState.isDemo || session.isDemo)}
+          />
+        </div>
       )}
 
       {view === 'EDITOR' && (

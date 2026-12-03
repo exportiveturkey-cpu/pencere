@@ -22,7 +22,13 @@ export const WorkshopSawReport: React.FC<WorkshopSawReportProps> = ({
   profileBarLengths
 }) => {
   const [selectedProfileKey, setSelectedProfileKey] = useState<string>('all');
-  const [operatorName, setOperatorName] = useState<string>('Volkan KARA');
+  const [operatorName, setOperatorName] = useState<string>(() => {
+    try {
+      return localStorage.getItem('alumetric_saw_operator') || '';
+    } catch {
+      return '';
+    }
+  });
   const [sawKerfMm, setSawKerfMm] = useState<number>(5.0);
   const [trimCutMm, setTrimCutMm] = useState<number>(0.0);
   const [isPrintMode, setIsPrintMode] = useState<boolean>(false);
@@ -128,9 +134,15 @@ export const WorkshopSawReport: React.FC<WorkshopSawReportProps> = ({
             <input
               type="text"
               value={operatorName}
-              onChange={(e) => setOperatorName(e.target.value)}
-              placeholder={lang === 'tr' ? "Operatör / Mühendis" : "Operator / Engineer"}
-              className="bg-transparent text-white font-medium focus:outline-none w-28"
+              onChange={(e) => {
+                const val = e.target.value;
+                setOperatorName(val);
+                try {
+                  localStorage.setItem('alumetric_saw_operator', val);
+                } catch {}
+              }}
+              placeholder={lang === 'tr' ? "Operatör / Sorumlu" : "Operator / Responsible"}
+              className="bg-transparent text-white font-medium focus:outline-none w-32"
             />
           </div>
 
@@ -182,7 +194,7 @@ export const WorkshopSawReport: React.FC<WorkshopSawReportProps> = ({
                       {lang === 'tr' ? 'Kesim Optimizasyonu' : 'Cutting Optimization'}
                     </h1>
                     <div className="mt-1 text-xs">
-                      <span className="font-bold">{lang === 'tr' ? 'Sorumlu Kişi:' : 'Responsible:'}</span> {operatorName || 'Volkan KARA'}
+                      <span className="font-bold">{lang === 'tr' ? 'Sorumlu Kişi:' : 'Responsible:'}</span> {operatorName.trim() || (lang === 'tr' ? 'Belirtilmedi' : 'Not Specified')}
                     </div>
                   </div>
 

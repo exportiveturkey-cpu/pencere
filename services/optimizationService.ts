@@ -316,6 +316,425 @@ export const calculateProjectOptimization = (
   return result;
 };
 
+interface MutableBar {
+  barLength: number;
+  pieces: CutPieceDetail[];
+  remaining: number;
+}
+
+const toOptimizedBars = (bars: MutableBar[]): OptimizedBar[] => {
+  let seq = 1;
+  return bars
+    .filter(b => b.pieces.length > 0)
+    .map(b => {
+      const sorted = [...b.pieces].sort((a, bPiece) => bPiece.length - a.length);
+      sorted.forEach(p => {
+        p.pieceNumber = seq++;
+      });
+      return {
+        barLength: b.barLength,
+        cuts: sorted.map(p => p.length),
+        cutPieces: sorted,
+        remaining: b.remaining
+      };
+    });
+};
+
+const evaluateSolutionScore = (bars: MutableBar[]): [number, number] => {
+  // Primary objective: minimize bar count.
+  // Secondary objective: concentrate waste onto the sparsest bar (maximize sum of squared used ratios / minimize minimum-used bar).
+  const nonEmpty = bars.filter(b => b.pieces.length > 0);
+  if (nonEmpty.length === 0) return [0, 0];
+  let minUsed = Number.MAX_VALUE;
+  for (const b of nonEmpty) {
+    const used = b.barLength - b.remaining;
+    if (used < minUsed) minUsed = used;
+  }
+  return [nonEmpty.length, minUsed];
+};
+
+const isBetterPacking = (candidate: MutableBar[], currentBest: MutableBar[] | null): boolean => {
+  if (!currentBest) return true;
+  const [candCount, candMinUsed] = evaluateSolutionScore(candidate);
+  const [bestCount, bestMinUsed] = evaluateSolutionScore(currentBest);
+  if (candCount !== bestCount) return candCount < bestCount;
+  // Fewer cuts/length on the least-filled bar makes it easier to absorb/reuse remnants in workshop
+  return candMinUsed < bestMinUsed;
+};
+
+const greedyPackSingleStock = (
+  orderedPieces: CutPieceDetail[],
+  stockLength: number,
+  strategy: 'FFD' | 'BFD' | 'WFD'
+): MutableBar[] => {
+  const bars: MutableBar[] = [];
+
+  for (const piece of orderedPieces) {
+    const req = piece.length + SAW_BLADE_THICKNESS;
+    if (req > stockLength) {
+      // Oversized cut safety fallback
+      bars.push({ barLength: stockLength, pieces: [piece], remaining: stockLength - req });
+      continue;
+    }
+
+    let chosenIdx = -1;
+    if (strategy === 'FFD') {
+      for (let i = 0; i < bars.length; i++) {
+        if (bars[i].remaining >= req) {
+          chosenIdx = i;
+          break;
+        }
+      }
+    } else if (strategy === 'BFD') {
+      let bestRem = Number.MAX_VALUE;
+      for (let i = 0; i < bars.length; i++) {
+        if (bars[i].remaining >= req) {
+          const remAfter = bars[i].remaining - req;
+          if (remAfter < bestRem) {
+            bestRem = remAfter;
+            chosenIdx = i;
+          }
+        }
+      }
+    } else {
+      let maxRem = -1;
+      for (let i = 0; i < bars.length; i++) {
+        if (bars[i].remaining >= req && bars[i].remaining > maxRem) {
+          maxRem = bars[i].remaining;
+          chosenIdx = i;
+        }
+      }
+    }
+
+    if (chosenIdx !== -1) {
+      bars[chosenIdx].pieces.push(piece);
+      bars[chosenIdx].remaining -= req;
+    } else {
+      bars.push({
+        barLength: stockLength,
+        pieces: [piece],
+        remaining: stockLength - req
+      });
+    }
+  }
+
+  return bars;
+};
+
+/**
+ * Exact/bounded branch-and-bound subset completion for packing a single bar:
+ * Picks the largest remaining piece first, then searches for the subset of remaining
+ * pieces that maximizes bar fill <= stockLength (minimizing offcut waste).
+ */
+const findBestSubsetForBar = (
+  remainingPieces: CutPieceDetail[],
+  stockLength: number
+): number[] => {
+  if (remainingPieces.length === 0) return [];
+
+  const firstReq = remainingPieces[0].length + SAW_BLADE_THICKNESS;
+  if (firstReq >= stockLength) return [0];
+
+  const restCount = remainingPieces.length - 1;
+  const reqs = new Array<number>(remainingPieces.length);
+  for (let i = 0; i < remainingPieces.length; i++) {
+    reqs[i] = remainingPieces[i].length + SAW_BLADE_THICKNESS;
+  }
+
+  // Group identical lengths in rest to prune duplicate branches massively!
+  const groups: { req: number; indices: number[] }[] = [];
+  for (let i = 1; i < remainingPieces.length; i++) {
+    const r = reqs[i];
+    if (groups.length > 0 && groups[groups.length - 1].req === r) {
+      groups[groups.length - 1].indices.push(i);
+    } else {
+      groups.push({ req: r, indices: [i] });
+    }
+  }
+
+  // Suffix max achievable sum for bounding
+  const suffixSum = new Array<number>(groups.length + 1).fill(0);
+  for (let g = groups.length - 1; g >= 0; g--) {
+    suffixSum[g] = suffixSum[g + 1] + groups[g].req * groups[g].indices.length;
+  }
+
+  let bestFill = firstReq;
+  let bestCounts = new Array<number>(groups.length).fill(0);
+  const currCounts = new Array<number>(groups.length).fill(0);
+  let steps = 0;
+  const MAX_STEPS = restCount <= 40 ? 12000 : 6000;
+
+  const dfs = (gIdx: number, currentSum: number) => {
+    if (bestFill === stockLength || steps >= MAX_STEPS) return;
+    steps++;
+
+    if (currentSum > bestFill) {
+      bestFill = currentSum;
+      bestCounts = [...currCounts];
+    }
+
+    if (gIdx >= groups.length) return;
+    if (currentSum + suffixSum[gIdx] <= bestFill) return;
+
+    const grp = groups[gIdx];
+    const maxTake = Math.min(
+      grp.indices.length,
+      Math.floor((stockLength - currentSum) / grp.req)
+    );
+
+    // Try taking more of larger pieces first
+    for (let k = maxTake; k >= 0; k--) {
+      currCounts[gIdx] = k;
+      dfs(gIdx + 1, currentSum + k * grp.req);
+      if (bestFill === stockLength || steps >= MAX_STEPS) break;
+    }
+    currCounts[gIdx] = 0;
+  };
+
+  dfs(0, firstReq);
+
+  const pickedIndices = [0];
+  for (let g = 0; g < groups.length; g++) {
+    for (let c = 0; c < bestCounts[g]; c++) {
+      pickedIndices.push(groups[g].indices[c]);
+    }
+  }
+  return pickedIndices;
+};
+
+const binCompletionPackSingleStock = (
+  sortedPieces: CutPieceDetail[],
+  stockLength: number
+): MutableBar[] => {
+  const pool = [...sortedPieces];
+  const bars: MutableBar[] = [];
+
+  while (pool.length > 0) {
+    const pickedIdxSet = new Set(findBestSubsetForBar(pool, stockLength));
+    const barPieces: CutPieceDetail[] = [];
+    const nextPool: CutPieceDetail[] = [];
+    let used = 0;
+
+    for (let i = 0; i < pool.length; i++) {
+      if (pickedIdxSet.has(i)) {
+        barPieces.push(pool[i]);
+        used += pool[i].length + SAW_BLADE_THICKNESS;
+      } else {
+        nextPool.push(pool[i]);
+      }
+    }
+
+    bars.push({
+      barLength: stockLength,
+      pieces: barPieces,
+      remaining: stockLength - used
+    });
+    pool.length = 0;
+    pool.push(...nextPool);
+  }
+
+  return bars;
+};
+
+/**
+ * Local search: attempts to empty the least-filled bar(s) via direct moves,
+ * 1-for-1 / 2-for-1 swaps, and multi-bar re-packing.
+ */
+const refineSingleStockPacking = (initialBars: MutableBar[], stockLength: number): MutableBar[] => {
+  let bars: MutableBar[] = initialBars.map(b => ({
+    barLength: b.barLength,
+    pieces: [...b.pieces],
+    remaining: b.remaining
+  }));
+
+  const cloneBars = (src: MutableBar[]): MutableBar[] =>
+    src.map(b => ({ barLength: b.barLength, pieces: [...b.pieces], remaining: b.remaining }));
+
+  const recomputeBar = (b: MutableBar) => {
+    const used = b.pieces.reduce((s, p) => s + p.length + SAW_BLADE_THICKNESS, 0);
+    b.remaining = b.barLength - used;
+  };
+
+  let improved = true;
+  let pass = 0;
+  while (improved && pass < 8) {
+    improved = false;
+    pass++;
+
+    // Sort bars from fullest (least remaining) to sparsest (most remaining)
+    bars.sort((a, b) => a.remaining - b.remaining);
+    if (bars.length <= 1) break;
+
+    const lastIdx = bars.length - 1;
+    const sparseBar = bars[lastIdx];
+
+    // 1. Direct move of pieces from sparsest bar into earlier bars
+    for (let pi = sparseBar.pieces.length - 1; pi >= 0; pi--) {
+      const piece = sparseBar.pieces[pi];
+      const req = piece.length + SAW_BLADE_THICKNESS;
+      for (let bi = 0; bi < lastIdx; bi++) {
+        if (bars[bi].remaining >= req) {
+          bars[bi].pieces.push(piece);
+          bars[bi].remaining -= req;
+          sparseBar.pieces.splice(pi, 1);
+          sparseBar.remaining += req;
+          improved = true;
+          break;
+        }
+      }
+    }
+
+    if (sparseBar.pieces.length === 0) {
+      bars.pop();
+      improved = true;
+      continue;
+    }
+
+    // 2. Try pairwise / triplet bar re-pack (dissolve sparsest + 1 or 2 fuller bars and re-pack cleanly)
+    if (bars.length >= 2) {
+      for (let partnerA = lastIdx - 1; partnerA >= Math.max(0, lastIdx - 4); partnerA--) {
+        const combinedPieces = [...bars[partnerA].pieces, ...sparseBar.pieces].sort((a, b) => b.length - a.length);
+        const repacked = binCompletionPackSingleStock(combinedPieces, stockLength);
+        if (repacked.length < 2) {
+          bars.splice(lastIdx, 1);
+          bars.splice(partnerA, 1, ...repacked);
+          improved = true;
+          break;
+        }
+      }
+      if (improved) continue;
+    }
+
+    if (bars.length >= 3) {
+      let eliminated = false;
+      for (let partnerA = 0; partnerA < lastIdx - 1 && !eliminated; partnerA++) {
+        for (let partnerB = partnerA + 1; partnerB < lastIdx && !eliminated; partnerB++) {
+          const combinedPieces = [
+            ...bars[partnerA].pieces,
+            ...bars[partnerB].pieces,
+            ...sparseBar.pieces
+          ].sort((a, b) => b.length - a.length);
+          const totalReq = combinedPieces.reduce((s, p) => s + p.length + SAW_BLADE_THICKNESS, 0);
+          if (totalReq <= stockLength * 2) {
+            const repacked = binCompletionPackSingleStock(combinedPieces, stockLength);
+            if (repacked.length <= 2) {
+              const nextBars = cloneBars(bars.filter((_, idx) => idx !== partnerA && idx !== partnerB && idx !== lastIdx));
+              nextBars.push(...repacked);
+              bars = nextBars;
+              eliminated = true;
+              improved = true;
+            }
+          }
+        }
+      }
+      if (improved) continue;
+    }
+
+    // 3. 1-for-1 Swap to free space or enable placing a sparse piece elsewhere
+    for (let si = 0; si < sparseBar.pieces.length && !improved; si++) {
+      const sPiece = sparseBar.pieces[si];
+      const sReq = sPiece.length + SAW_BLADE_THICKNESS;
+
+      for (let bi = 0; bi < lastIdx && !improved; bi++) {
+        const bar = bars[bi];
+        for (let pi = 0; pi < bar.pieces.length && !improved; pi++) {
+          const bPiece = bar.pieces[pi];
+          const bReq = bPiece.length + SAW_BLADE_THICKNESS;
+          if (bReq >= sReq) continue; // only worthwhile if we pull smaller out or trade for fit
+
+          // What if we swap sPiece (larger) into bar (replacing bPiece), provided bar still fits,
+          // and move bPiece (smaller) into some OTHER bar or sparseBar?
+          const barRemAfterSwap = bar.remaining + bReq - sReq;
+          if (barRemAfterSwap >= 0) {
+            // Find any OTHER earlier bar that can take bPiece
+            for (let bj = 0; bj < lastIdx; bj++) {
+              if (bj === bi) continue;
+              if (bars[bj].remaining >= bReq) {
+                bar.pieces.splice(pi, 1, sPiece);
+                recomputeBar(bar);
+                bars[bj].pieces.push(bPiece);
+                recomputeBar(bars[bj]);
+                sparseBar.pieces.splice(si, 1);
+                recomputeBar(sparseBar);
+                if (sparseBar.pieces.length === 0) bars.pop();
+                improved = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return bars.filter(b => b.pieces.length > 0);
+};
+
+const packSingleStockOptimal = (
+  sortedPieces: CutPieceDetail[],
+  stockLength: number
+): OptimizedBar[] => {
+  if (sortedPieces.length === 0) return [];
+
+  const totalReq = sortedPieces.reduce((s, p) => s + p.length + SAW_BLADE_THICKNESS, 0);
+  const theoreticalMin = Math.ceil(totalReq / stockLength);
+
+  const candidates: MutableBar[][] = [
+    greedyPackSingleStock(sortedPieces, stockLength, 'FFD'),
+    greedyPackSingleStock(sortedPieces, stockLength, 'BFD'),
+    greedyPackSingleStock(sortedPieces, stockLength, 'WFD'),
+    binCompletionPackSingleStock(sortedPieces, stockLength)
+  ];
+
+  // Add paired large-small ordering heuristic
+  const asc = [...sortedPieces].reverse();
+  const interleaved: CutPieceDetail[] = [];
+  let lo = 0;
+  let hi = sortedPieces.length - 1;
+  while (lo <= hi) {
+    interleaved.push(sortedPieces[lo++]);
+    if (lo <= hi) interleaved.push(sortedPieces[hi--]);
+  }
+  candidates.push(greedyPackSingleStock(interleaved, stockLength, 'FFD'));
+  candidates.push(greedyPackSingleStock(asc, stockLength, 'BFD'));
+
+  let best: MutableBar[] | null = null;
+  for (const cand of candidates) {
+    const refined = refineSingleStockPacking(cand, stockLength);
+    if (isBetterPacking(refined, best)) {
+      best = refined;
+    }
+    if (best && best.length <= theoreticalMin) break;
+  }
+
+  // Deterministic pseudo-random shuffle restarts if still above theoretical lower bound
+  if (best && best.length > theoreticalMin && sortedPieces.length <= 120) {
+    let seed = 1337;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    for (let iter = 0; iter < 24; iter++) {
+      const shuffled = [...sortedPieces];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(nextRand() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      const attempt = refineSingleStockPacking(
+        greedyPackSingleStock(shuffled, stockLength, iter % 2 === 0 ? 'FFD' : 'BFD'),
+        stockLength
+      );
+      if (isBetterPacking(attempt, best)) {
+        best = attempt;
+      }
+      if (best.length <= theoreticalMin) break;
+    }
+  }
+
+  return toOptimizedBars(best || candidates[0]);
+};
+
 const optimizeCutsAdvanced = (
   input: (number | CutPieceDetail)[], 
   config: {
@@ -343,7 +762,6 @@ const optimizeCutsAdvanced = (
 
   // Sort descending by length
   const sortedPieces = [...pieces].sort((a, b) => b.length - a.length);
-  // Assign sequential piece sequence numbers
   sortedPieces.forEach((p, idx) => {
     p.pieceNumber = idx + 1;
   });
@@ -386,7 +804,6 @@ const optimizeCutsAdvanced = (
         bars[bestBarIndex].cutPieces.push(piece);
         bars[bestBarIndex].remaining -= cutWithKerf;
       } else {
-        // Pre-allocated bars are full, add fallback bar with baseLength
         bars.push({
           barLength: config.baseLength,
           cuts: [cut],
@@ -399,11 +816,17 @@ const optimizeCutsAdvanced = (
     return bars.filter(b => b.cuts.length > 0);
   }
 
-  // Automatic multi-stock optimization mode
+  // Automatic optimization mode
   const allowedStockLengths = (config.mode === 'mixed' && config.mixedLengths && config.mixedLengths.length > 0)
     ? [...config.mixedLengths].sort((a, b) => a - b)
     : [config.baseLength];
 
+  // Single stock length: use exact subset-sum bin completion + swap refinement
+  if (allowedStockLengths.length === 1) {
+    return packSingleStockOptimal(sortedPieces, allowedStockLengths[0]);
+  }
+
+  // Mixed stock lengths mode: greedy multi-stock + compare against best single stock length
   for (let cIdx = 0; cIdx < sortedPieces.length; cIdx++) {
     const piece = sortedPieces[cIdx];
     const cut = piece.length;
@@ -411,7 +834,6 @@ const optimizeCutsAdvanced = (
     let bestBarIndex = -1;
     let minRemaining = Number.MAX_VALUE;
 
-    // 1. Try to place cut in an existing open bar
     for (let i = 0; i < bars.length; i++) {
       if (bars[i].remaining >= cutWithKerf) {
         const remainingAfter = bars[i].remaining - cutWithKerf;
@@ -428,7 +850,6 @@ const optimizeCutsAdvanced = (
       bars[bestBarIndex].cutPieces.push(piece);
       bars[bestBarIndex].remaining -= cutWithKerf;
     } else {
-      // 2. Open a new bar: select which stock length maximizes utilization
       let bestStockLength = allowedStockLengths[0];
       let bestWasteRatio = Number.MAX_VALUE;
       const remainingPieces = sortedPieces.slice(cIdx + 1);
@@ -445,7 +866,6 @@ const optimizeCutsAdvanced = (
         }
 
         const wasteRatio = rem / stockLen;
-        // Favor shorter stock unless longer stock yields noticeably better efficiency
         if (wasteRatio < bestWasteRatio - 0.03) {
           bestWasteRatio = wasteRatio;
           bestStockLength = stockLen;
@@ -461,7 +881,22 @@ const optimizeCutsAdvanced = (
     }
   }
 
-  return bars;
+  // Compare mixed greedy against pure optimal single-stock choices
+  let bestMixedOrSingle = bars;
+  const mixedUsedTotal = bars.reduce((s, b) => s + b.barLength, 0);
+  let bestTotalStock = mixedUsedTotal;
+
+  for (const sLen of allowedStockLengths) {
+    if (sortedPieces.some(p => p.length + SAW_BLADE_THICKNESS > sLen)) continue;
+    const singleCand = packSingleStockOptimal(sortedPieces, sLen);
+    const singleStockSum = singleCand.reduce((s, b) => s + b.barLength, 0);
+    if (singleStockSum < bestTotalStock) {
+      bestTotalStock = singleStockSum;
+      bestMixedOrSingle = singleCand;
+    }
+  }
+
+  return bestMixedOrSingle;
 };
 
 export const getAggregatedCuttingList = (units: Unit[], systems: ProfileSystem[]): Record<string, CutItem[]> => {

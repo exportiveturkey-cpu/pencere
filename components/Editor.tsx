@@ -1008,6 +1008,7 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
   const [quantity, setQuantity] = useState(initialUnit?.quantity || 1);
   const [shape, setShape] = useState<UnitShape>(initialUnit?.shape || 'rect');
   const [archHeight, setArchHeight] = useState(initialUnit?.archHeight || 400);
+  const [mobileEditorTab, setMobileEditorTab] = useState<'canvas' | 'params'>('canvas');
 
   const isWidthValid = Number.isFinite(width) && width > 0;
   const isHeightValid = Number.isFinite(height) && height > 0;
@@ -2618,64 +2619,91 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
   };
 
   return (
-    <div className="relative flex flex-col h-full bg-slate-950 text-slate-200">
-      <div className={`flex flex-col h-full ${show3DPrintModal ? 'print:hidden' : ''}`}>
-        <div className="h-16 border-b border-white/5 flex items-center justify-between px-6 bg-slate-900/50 backdrop-blur-xl z-20">
-        <div className="flex items-center gap-6">
-            <button onClick={onCancel} className="p-2 hover:bg-slate-800 rounded-full transition-colors"><ArrowLeft size={20} /></button>
-            <div className="flex flex-col">
-              <input value={name} onChange={e => setName(e.target.value)} className="bg-transparent border-none text-lg font-bold focus:ring-0 outline-none text-white p-0 h-6" />
-              <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{t(lang, 'unitEditor')}</span>
+    <div className="relative flex flex-col h-full bg-slate-950 text-slate-200 overflow-hidden">
+      <div className={`flex flex-col h-full min-h-0 ${show3DPrintModal ? 'print:hidden' : ''}`}>
+        {/* Top Editor Header */}
+        <div className="border-b border-white/5 bg-slate-900/80 backdrop-blur-xl z-20 px-3 sm:px-5 py-2 sm:py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2 shrink-0">
+          {/* Row 1 on mobile / Left side on desktop */}
+          <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0 lg:flex-1 lg:max-w-[260px] xl:max-w-[320px]">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+              <button onClick={onCancel} className="p-2 hover:bg-slate-800 rounded-full transition-colors shrink-0">
+                <ArrowLeft size={19} />
+              </button>
+              <div className="flex flex-col min-w-0 flex-1">
+                <input
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                  className="w-full min-w-0 truncate bg-transparent border border-transparent focus:border-blue-500/40 rounded px-1 text-base sm:text-lg font-bold focus:ring-0 outline-none text-white h-6"
+                />
+                <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest px-1 truncate">{t(lang, 'unitEditor')}</span>
+              </div>
             </div>
-        </div>
-        <div className="flex gap-3 items-center">
+
+            {/* Mobile-only prominent Save button so it is ALWAYS reachable at 390px */}
+            <button
+              onClick={handleSave}
+              disabled={!isDimensionsValid}
+              className="lg:hidden bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white px-3.5 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-blue-900/20 shrink-0"
+              title={!isDimensionsValid ? (lang === 'tr' ? 'Kaydetmek için genişlik ve yükseklik 0 mm\'den büyük olmalıdır' : 'Width and height must be greater than 0 mm to save') : undefined}
+            >
+              <Save size={15} />
+              <span>{t(lang, 'saveUnit')}</span>
+            </button>
+          </div>
+
+          {/* Action Buttons Group */}
+          <div className="flex flex-wrap items-center justify-start lg:justify-end gap-1.5 sm:gap-2 min-w-0">
             {/* Hızlı Kanat Yönü Değiştirme Butonu */}
             <button 
               type="button" 
               onClick={handleSwapSashes}
-              className="px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs flex items-center gap-2 transition-all shadow-md shadow-blue-900/30 border border-blue-400/30"
+              className="px-2.5 sm:px-3 py-1.5 sm:py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-all shadow-md shadow-blue-900/30 border border-blue-400/30 shrink-0"
               title={lang === 'tr' ? 'Sağ ve sol kanatların yerini ve açılım yönünü tersine çevirir (Sağ ⇄ Sol)' : 'Swap left and right sashes (Left ⇄ Right)'}
             >
-              <ArrowLeftRight size={16} className="text-white" />
-              <span>{lang === 'tr' ? 'Kanatları Değiştir (Sağ ⇄ Sol)' : 'Swap Sashes (Left ⇄ Right)'}</span>
+              <ArrowLeftRight size={14} className="text-white shrink-0" />
+              <span className="hidden xl:inline">{lang === 'tr' ? 'Kanatları Değiştir (Sağ ⇄ Sol)' : 'Swap Sashes (Left ⇄ Right)'}</span>
+              <span className="xl:hidden">{lang === 'tr' ? 'Sağ ⇄ Sol' : 'Swap'}</span>
             </button>
 
             {onToggleTheme && (
               <button 
                 onClick={onToggleTheme} 
-                className="p-1.5 text-slate-400 hover:text-white transition-colors border border-white/5 rounded flex items-center justify-center px-3"
+                className="p-2 text-slate-400 hover:text-white transition-colors border border-white/5 rounded-xl flex items-center justify-center shrink-0"
                 title={theme === 'light' ? (lang === 'tr' ? 'Karanlık Tema' : 'Dark Theme') : (lang === 'tr' ? 'Aydınlık Tema' : 'Light Theme')}
               >
-                {theme === 'light' ? <Moon size={16} className="text-slate-500 hover:text-indigo-500" /> : <Sun size={16} className="text-amber-400" />}
+                {theme === 'light' ? <Moon size={15} className="text-slate-500 hover:text-indigo-500" /> : <Sun size={15} className="text-amber-400" />}
               </button>
             )}
-            <div className="flex bg-slate-800 p-1 rounded-xl border border-white/5 mr-4">
-              <button onClick={() => setViewMode('2d')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold transition-all flex items-center gap-2 ${viewMode === '2d' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
-                <Monitor size={14} /> {t(lang, 'view2D')}
+
+            <div className="flex bg-slate-800 p-1 rounded-xl border border-white/5 shrink-0">
+              <button onClick={() => setViewMode('2d')} className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1.5 ${viewMode === '2d' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                <Monitor size={13} /> {t(lang, 'view2D')}
               </button>
-              <button onClick={() => setViewMode('3d')} className={`px-4 py-1.5 rounded-lg text-[10px] font-bold transition-all flex items-center gap-2 ${viewMode === '3d' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
-                <BoxSelect size={14} /> {t(lang, 'preview3D')}
+              <button onClick={() => setViewMode('3d')} className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1.5 ${viewMode === '3d' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                <BoxSelect size={13} /> {t(lang, 'preview3D')}
               </button>
             </div>
+
             {viewMode === '3d' && (
-              <div className="flex items-center gap-2 mr-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={handleSave3DSnapshot}
-                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-emerald-900/30 border border-emerald-400/30 cursor-pointer"
+                  className="px-2.5 sm:px-3 py-1.5 sm:py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-emerald-900/30 border border-emerald-400/30 cursor-pointer"
                   title={lang === 'tr' ? 'Bu 3D görünüm açısını poz için kaydeder' : 'Save current 3D view'}
                 >
-                  <Camera size={15} />
-                  <span>{lang === 'tr' ? '3D Görünümü Kaydet' : 'Save 3D View'}</span>
+                  <Camera size={14} />
+                  <span className="hidden xl:inline">{lang === 'tr' ? '3D Görünümü Kaydet' : 'Save 3D View'}</span>
+                  <span className="xl:hidden">{lang === 'tr' ? '3D Kaydet' : 'Save 3D'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleOpen3DPrint}
-                  className="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-sky-900/30 border border-sky-400/30 cursor-pointer"
+                  className="px-2.5 sm:px-3 py-1.5 sm:py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-sky-900/30 border border-sky-400/30 cursor-pointer"
                   title={lang === 'tr' ? '3D görünümü yazdır veya PDF olarak kaydet' : 'Print 3D view'}
                 >
-                  <Printer size={15} />
-                  <span>{lang === 'tr' ? '3D Yazdır' : 'Print 3D'}</span>
+                  <Printer size={14} />
+                  <span className="hidden xl:inline">{lang === 'tr' ? '3D Yazdır' : 'Print 3D'}</span>
                 </button>
                 <button
                   type="button"
@@ -2683,37 +2711,66 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
                   className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl border border-white/5 transition-colors cursor-pointer"
                   title={lang === 'tr' ? '3D Görseli PNG İndir' : 'Download PNG'}
                 >
-                  <Download size={15} />
+                  <Download size={14} />
                 </button>
               </div>
             )}
-            <button onClick={handleUndo} disabled={history.length === 0} className="px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 rounded-xl font-bold flex items-center gap-2 transition-all border border-white/5">
-              <Undo2 size={18} /> {t(lang, 'undo')}
+
+            <button onClick={handleUndo} disabled={history.length === 0} className="px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 rounded-xl font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-all border border-white/5 shrink-0" title={t(lang, 'undo')}>
+              <Undo2 size={15} />
+              <span className="hidden sm:inline">{t(lang, 'undo')}</span>
             </button>
+
             {initialUnit && (
               <button 
                 type="button"
                 onClick={handleSaveAsNew} 
                 disabled={!isDimensionsValid}
-                className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg shadow-emerald-900/30 border border-emerald-400/30"
+                className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl font-bold text-[11px] sm:text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-emerald-900/30 border border-emerald-400/30 shrink-0"
                 title={!isDimensionsValid ? (lang === 'tr' ? 'Kaydetmek için genişlik ve yükseklik 0 mm\'den büyük olmalıdır' : 'Width and height must be greater than 0 mm to save') : (lang === 'tr' ? 'Bu pozisyonun birebir kopyasını oluşturup yeni poz olarak kaydeder' : 'Duplicate as a new position')}
               >
-                <Copy size={18} /> {lang === 'tr' ? 'Farklı Kaydet (Yeni Poz)' : 'Save as New'}
+                <Copy size={14} />
+                <span className="hidden xl:inline">{lang === 'tr' ? 'Farklı Kaydet (Yeni Poz)' : 'Save as New'}</span>
+                <span className="xl:hidden">{lang === 'tr' ? 'Yeni Poz' : 'Copy'}</span>
               </button>
             )}
+
             <button 
               onClick={handleSave} 
               disabled={!isDimensionsValid}
-              className="bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white px-8 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg shadow-blue-900/20"
+              className="hidden lg:flex bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white px-5 py-2 rounded-xl font-bold text-xs xl:text-sm items-center gap-2 transition-all shadow-lg shadow-blue-900/20 shrink-0"
               title={!isDimensionsValid ? (lang === 'tr' ? 'Kaydetmek için genişlik ve yükseklik 0 mm\'den büyük olmalıdır' : 'Width and height must be greater than 0 mm to save') : undefined}
             >
-              <Save size={18} /> {t(lang, 'saveUnit')}
+              <Save size={16} /> {t(lang, 'saveUnit')}
             </button>
+          </div>
         </div>
-      </div>
 
-      <div className="flex flex-1 overflow-hidden">
-        <div className="w-80 border-r border-white/5 bg-slate-900/40 p-5 overflow-y-auto space-y-8 custom-scrollbar">
+        {/* Mobile Segmented Tab Switcher (390px usability) */}
+        <div className="lg:hidden grid grid-cols-2 gap-1.5 p-2 bg-slate-900/90 border-b border-white/5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileEditorTab('canvas')}
+            className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${mobileEditorTab === 'canvas' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-800/70 text-slate-400 hover:text-slate-200'}`}
+          >
+            <Monitor size={14} />
+            <span>{lang === 'tr' ? 'Çizim / Önizleme' : 'Drawing / Preview'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileEditorTab('params')}
+            className={`py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all relative ${mobileEditorTab === 'params' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-800/70 text-slate-400 hover:text-slate-200'}`}
+          >
+            <Ruler size={14} />
+            <span>{lang === 'tr' ? 'Ölçü & Parametreler' : 'Dimensions & Params'}</span>
+            {!isDimensionsValid && (
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+            )}
+          </button>
+        </div>
+
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        <div className={`${mobileEditorTab === 'params' ? 'block' : 'hidden'} lg:block w-full lg:w-80 shrink-0 border-r border-white/5 bg-slate-900/40 p-4 sm:p-5 overflow-y-auto space-y-8 custom-scrollbar`}>
             <section>
                 <div className="flex items-center gap-2 mb-4">
                   <Ruler size={14} className="text-blue-500" />
@@ -3734,109 +3791,114 @@ max="0.95"
             </section>
         </div>
 
-        <div className={`flex-1 ${viewMode === '3d' ? 'bg-slate-100' : 'bg-slate-900'} relative flex items-center justify-center p-8 overflow-auto`} onClick={() => setSelectedNodeId(null)}>
+        <div className={`${mobileEditorTab === 'canvas' ? 'flex' : 'hidden'} lg:flex flex-1 min-w-0 min-h-0 ${viewMode === '3d' ? 'bg-slate-100' : 'bg-slate-900'} relative flex-col items-center justify-start lg:justify-center p-3 sm:p-6 lg:p-8 overflow-auto`} onClick={() => setSelectedNodeId(null)}>
              
-             {/* Floating Toggle for View Perspective & Joinery Type */}
-             <div className="absolute top-6 right-6 flex items-center bg-slate-800/85 p-1.5 rounded-2xl border border-white/10 z-45 gap-1.5 backdrop-blur-md shadow-2xl" onClick={e => e.stopPropagation()}>
-               {/* Joinery Type Quick Toggle */}
-               <div className="flex items-center gap-1 pr-1.5 border-r border-white/10">
-                 <button
-                   type="button"
-                   onClick={() => setUnitType('window')}
-                   className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1 ${unitType === 'window' ? 'bg-sky-600 text-white shadow-lg shadow-sky-900/30' : 'text-slate-400 hover:text-slate-200'}`}
-                   title={lang === 'tr' ? 'Pencere: Dış görünümde kol çizilmez' : 'Window: No handle on exterior'}
-                 >
-                   🪟 {lang === 'tr' ? 'Pencere' : 'Window'}
-                 </button>
-                 <button
-                   type="button"
-                   onClick={() => setUnitType('door')}
-                   className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1 ${unitType === 'door' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-900/30' : 'text-slate-400 hover:text-slate-200'}`}
-                   title={lang === 'tr' ? 'Kapı: Hem iç hem dış görünümde kol çizilir' : 'Door: Handles on interior & exterior'}
-                 >
-                   🚪 {lang === 'tr' ? 'Kapı' : 'Door'}
-                 </button>
-               </div>
+             {/* Top Floating Toolbars Row (non-overlapping responsive layout) */}
+             <div className="w-full flex flex-wrap items-center justify-between gap-2 z-30 shrink-0 mb-3 lg:mb-0 lg:absolute lg:top-5 lg:left-0 lg:right-0 lg:px-6 lg:pointer-events-none" onClick={e => e.stopPropagation()}>
+               {viewMode === '2d' ? (
+                 <div className="flex flex-wrap items-center bg-slate-800/90 p-1 sm:p-1.5 rounded-2xl border border-white/10 gap-1 sm:gap-1.5 backdrop-blur-md shadow-2xl pointer-events-auto max-w-full">
+                   <button 
+                     type="button"
+                     onClick={() => setPreviewType('svg')} 
+                     className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${previewType === 'svg' ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30 font-extrabold' : 'text-slate-400 hover:text-slate-200'}`}
+                   >
+                     <Layout size={12} />
+                     {lang === 'tr' ? 'Vektör CAD' : 'Vector CAD'}
+                   </button>
+                   <button 
+                     type="button"
+                     onClick={() => {
+                       setPreviewType('canvas');
+                       setTimeout(drawCanvasPreview, 80);
+                     }} 
+                     className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${previewType === 'canvas' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30 font-extrabold' : 'text-slate-400 hover:text-slate-200'}`}
+                   >
+                     <Sparkles size={12} className="text-amber-300" />
+                     {lang === 'tr' ? 'Gerçekçi Tuval' : 'Realistic Canvas'}
+                   </button>
+                   {(rootNode.type === 'container' || selectedNode?.type === 'container' || parentId) && (
+                     <button 
+                       type="button"
+                       onClick={handleSwapSashes}
+                       className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-700/70 hover:bg-blue-600 text-slate-200 hover:text-white border border-white/5 shadow-md"
+                       title={lang === 'tr' ? 'Sağ ve sol kanatların yerini ve açılım yönünü tersine çevirir (Aynalar)' : 'Swap left and right sashes (Mirror)'}
+                     >
+                       <ArrowLeftRight size={12} className="text-blue-400" />
+                       <span className="hidden sm:inline">{lang === 'tr' ? 'Kanatları Değiştir (Sağ ⇄ Sol)' : 'Swap Sashes'}</span>
+                       <span className="sm:hidden">{lang === 'tr' ? 'Sağ ⇄ Sol' : 'Swap'}</span>
+                     </button>
+                   )}
+                 </div>
+               ) : <div className="hidden lg:block" />}
 
-               <div className="text-[9px] font-black text-slate-400 px-1 uppercase tracking-widest">
-                 {lang === 'tr' ? 'Bakış:' : 'View:'}
+               {/* Floating Toggle for View Perspective & Joinery Type */}
+               <div className="flex flex-wrap items-center bg-slate-800/90 p-1 sm:p-1.5 rounded-2xl border border-white/10 gap-1 sm:gap-1.5 backdrop-blur-md shadow-2xl pointer-events-auto max-w-full">
+                 {/* Joinery Type Quick Toggle */}
+                 <div className="flex items-center gap-1 pr-1 sm:pr-1.5 border-r border-white/10">
+                   <button
+                     type="button"
+                     onClick={() => setUnitType('window')}
+                     className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1 ${unitType === 'window' ? 'bg-sky-600 text-white shadow-lg shadow-sky-900/30' : 'text-slate-400 hover:text-slate-200'}`}
+                     title={lang === 'tr' ? 'Pencere: Dış görünümde kol çizilmez' : 'Window: No handle on exterior'}
+                   >
+                     🪟 {lang === 'tr' ? 'Pencere' : 'Window'}
+                   </button>
+                   <button
+                     type="button"
+                     onClick={() => setUnitType('door')}
+                     className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1 ${unitType === 'door' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-900/30' : 'text-slate-400 hover:text-slate-200'}`}
+                     title={lang === 'tr' ? 'Kapı: Hem iç hem dış görünümde kol çizilir' : 'Door: Handles on interior & exterior'}
+                   >
+                     🚪 {lang === 'tr' ? 'Kapı' : 'Door'}
+                   </button>
+                 </div>
+
+                 <div className="hidden sm:block text-[9px] font-black text-slate-400 px-1 uppercase tracking-widest">
+                   {lang === 'tr' ? 'Bakış:' : 'View:'}
+                 </div>
+                 <button 
+                   type="button"
+                   onClick={() => setViewPerspective('interior')} 
+                   className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${viewPerspective === 'interior' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:text-slate-200'}`}
+                 >
+                   {lang === 'tr' ? 'İçten' : 'Interior'}
+                 </button>
+                 <button 
+                   type="button"
+                   onClick={() => setViewPerspective('exterior')} 
+                   className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${viewPerspective === 'exterior' ? 'bg-amber-600 text-white shadow-lg shadow-amber-900/30' : 'text-slate-400 hover:text-slate-200'}`}
+                 >
+                   {lang === 'tr' ? 'Dıştan' : 'Exterior'}
+                   {viewPerspective === 'exterior' && (
+                     <span className="text-[8px] bg-black/30 px-1 py-0.5 rounded font-mono">
+                       {unitType === 'door' ? (lang === 'tr' ? 'Kollu' : 'Handled') : (lang === 'tr' ? 'Kolsuz' : 'No Handle')}
+                     </span>
+                   )}
+                 </button>
                </div>
-               <button 
-                 type="button"
-                 onClick={() => setViewPerspective('interior')} 
-                 className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${viewPerspective === 'interior' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:text-slate-200'}`}
-               >
-                 {lang === 'tr' ? 'İçten' : 'Interior'}
-               </button>
-               <button 
-                 type="button"
-                 onClick={() => setViewPerspective('exterior')} 
-                 className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 ${viewPerspective === 'exterior' ? 'bg-amber-600 text-white shadow-lg shadow-amber-900/30' : 'text-slate-400 hover:text-slate-200'}`}
-               >
-                 {lang === 'tr' ? 'Dıştan' : 'Exterior'}
-                 {viewPerspective === 'exterior' && (
-                   <span className="text-[8px] bg-black/30 px-1 py-0.5 rounded font-mono">
-                     {unitType === 'door' ? (lang === 'tr' ? 'Kollu' : 'Handled') : (lang === 'tr' ? 'Kolsuz' : 'No Handle')}
-                   </span>
-                 )}
-               </button>
              </div>
 
              {/* Common Floating Zoom Controls */}
-             <div className="absolute bottom-6 right-6 flex flex-col bg-slate-800 border border-white/10 rounded-2xl shadow-2xl p-2 z-40 gap-1" onClick={e => e.stopPropagation()}>
-                <button onClick={() => setVisualScale(Math.min(0.5, visualScale + 0.05))} className="p-2.5 hover:bg-slate-700 rounded-xl text-slate-300 transition-colors" title="Zoom In"><ZoomIn size={18} /></button>
-                <button onClick={() => setVisualScale(Math.max(0.05, visualScale - 0.05))} className="p-2.5 hover:bg-slate-700 rounded-xl text-slate-300 transition-colors" title="Zoom Out"><ZoomOut size={18} /></button>
-                <div className="h-px bg-white/5 mx-2 my-1" />
-                <button onClick={() => setVisualScale(0.15)} className="p-2.5 hover:bg-slate-700 rounded-xl text-slate-300 transition-colors" title="Fit to Screen"><Maximize size={18} /></button>
-                <div className="text-[9px] font-black text-blue-400 text-center mt-1 uppercase tracking-tighter">%{Math.round(visualScale * 500)}</div>
+             <div className="fixed lg:absolute bottom-3 right-3 sm:bottom-6 sm:right-6 flex flex-col bg-slate-800/95 border border-white/10 rounded-2xl shadow-2xl p-1.5 sm:p-2 z-40 gap-1" onClick={e => e.stopPropagation()}>
+                <button onClick={() => setVisualScale(Math.min(0.5, visualScale + 0.05))} className="p-2 sm:p-2.5 hover:bg-slate-700 rounded-xl text-slate-300 transition-colors" title="Zoom In"><ZoomIn size={16} /></button>
+                <button onClick={() => setVisualScale(Math.max(0.05, visualScale - 0.05))} className="p-2 sm:p-2.5 hover:bg-slate-700 rounded-xl text-slate-300 transition-colors" title="Zoom Out"><ZoomOut size={16} /></button>
+                <div className="h-px bg-white/5 mx-2 my-0.5" />
+                <button onClick={() => setVisualScale(0.15)} className="p-2 sm:p-2.5 hover:bg-slate-700 rounded-xl text-slate-300 transition-colors" title="Fit to Screen"><Maximize size={16} /></button>
+                <div className="text-[9px] font-black text-blue-400 text-center mt-0.5 uppercase tracking-tighter">%{Math.round(visualScale * 500)}</div>
              </div>
 
              {viewMode === '2d' ? (
-               <div className="relative w-full h-full flex items-center justify-center min-h-[500px]">
+               <div className="relative w-full flex-1 flex items-center justify-center min-h-[340px] sm:min-h-[500px]">
                   <div className="absolute inset-0 bg-slate-100 opacity-[0.2] pointer-events-none" 
                         style={{ backgroundImage: 'linear-gradient(#94a3b8 1px, transparent 1px), linear-gradient(90deg, #94a3b8 1px, transparent 1px)', backgroundSize: '50px 50px' }} 
                   />
-                  
-                  {/* Floating Toggle for Vector vs Realistic Canvas */}
-                  <div className="absolute top-6 left-6 flex items-center bg-slate-800/85 p-1.5 rounded-2xl border border-white/10 z-30 gap-1.5 backdrop-blur-md shadow-2xl" onClick={e => e.stopPropagation()}>
-                    <button 
-                      type="button"
-                      onClick={() => setPreviewType('svg')} 
-                      className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${previewType === 'svg' ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/30 font-extrabold' : 'text-slate-400 hover:text-slate-200'}`}
-                    >
-                      <Layout size={12} />
-                      {lang === 'tr' ? 'Vektör CAD' : 'Vector CAD'}
-                    </button>
-                    <button 
-                      type="button"
-                      onClick={() => {
-                        setPreviewType('canvas');
-                        setTimeout(drawCanvasPreview, 80);
-                      }} 
-                      className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-2 ${previewType === 'canvas' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30 font-extrabold' : 'text-slate-400 hover:text-slate-200'}`}
-                    >
-                      <Sparkles size={12} className="text-amber-300" />
-                      {lang === 'tr' ? 'Gerçekçi Tuval' : 'Realistic Canvas'}
-                    </button>
-                    {(rootNode.type === 'container' || selectedNode?.type === 'container' || parentId) && (
-                      <button 
-                        type="button"
-                        onClick={handleSwapSashes}
-                        className="px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 bg-slate-700/70 hover:bg-blue-600 text-slate-200 hover:text-white border border-white/5 shadow-md"
-                        title={lang === 'tr' ? 'Sağ ve sol kanatların yerini ve açılım yönünü tersine çevirir (Aynalar)' : 'Swap left and right sashes (Mirror)'}
-                      >
-                        <ArrowLeftRight size={12} className="text-blue-400" />
-                        {lang === 'tr' ? 'Kanatları Değiştir (Sağ ⇄ Sol)' : 'Swap Sashes'}
-                      </button>
-                    )}
-                  </div>
 
                   {previewType === 'svg' ? (
-                    <div className="relative p-12 flex items-center justify-center group transition-all duration-300" style={{ transform: `scale(${visualScale * 5})`, transformOrigin: 'center center' }}>
-                      <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-8 bg-white px-4 py-1.5 rounded-full text-[10px] font-mono text-slate-800 shadow-md flex items-center gap-2 font-black border border-slate-200 opacity-80 group-hover:opacity-100 transition-opacity">
+                    <div className="relative p-8 sm:p-12 flex items-center justify-center group transition-all duration-300" style={{ transform: `scale(${visualScale * 5})`, transformOrigin: 'center center' }}>
+                      <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-8 bg-white px-4 py-1.5 rounded-full text-[10px] font-mono text-slate-800 shadow-md flex items-center gap-2 font-black border border-slate-200 opacity-80 group-hover:opacity-100 transition-opacity whitespace-nowrap">
                         <Box size={10} className="text-blue-500" /> {width} mm
                       </div>
-                      <div className="absolute left-0 top-1/2 -translate-x-16 -translate-y-1/2 rotate-90 bg-white px-4 py-1.5 rounded-full text-[10px] font-mono text-slate-800 shadow-md flex items-center gap-2 font-black border border-slate-200 opacity-80 group-hover:opacity-100 transition-opacity">
+                      <div className="absolute left-0 top-1/2 -translate-x-16 -translate-y-1/2 rotate-90 bg-white px-4 py-1.5 rounded-full text-[10px] font-mono text-slate-800 shadow-md flex items-center gap-2 font-black border border-slate-200 opacity-80 group-hover:opacity-100 transition-opacity whitespace-nowrap">
                         <Box size={10} className="text-blue-500" /> {height} mm
                       </div>
 
@@ -3870,9 +3932,9 @@ max="0.95"
                   )}
                </div>
              ) : (
-                <div className="relative w-full h-full flex flex-col items-center justify-center overflow-hidden">
+                <div className="relative w-full flex-1 flex flex-col items-center justify-center overflow-hidden min-h-[340px]">
                   {/* Floating 3D Action Toolbar */}
-                  <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2 bg-slate-900/90 backdrop-blur-md px-3.5 py-1.5 rounded-2xl border border-white/10 shadow-2xl">
+                  <div className="z-20 mb-2 lg:mb-0 lg:absolute lg:top-20 lg:left-1/2 lg:-translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 bg-slate-900/90 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-white/10 shadow-2xl max-w-full">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">
                       {lang === 'tr' ? 'Açı:' : 'Angle:'}
                     </span>

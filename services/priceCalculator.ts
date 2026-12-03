@@ -187,7 +187,7 @@ export const calculateProjectCost = (
     
     if (!system) return;
 
-    const cuttingListMap = getAggregatedCuttingList([unit], [system]);
+    const cuttingListMap = getAggregatedCuttingList([{ ...unit, quantity: 1 }], [system]);
     const systemCuts = cuttingListMap[system.name] || [];
     
     let profileWeight = 0;

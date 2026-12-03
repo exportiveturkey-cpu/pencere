@@ -10,7 +10,7 @@ import { ShadingBOMAndOpt, calculateShadingItemPrice, DEFAULT_CONFIG } from './S
 import { GLASS_TYPES, COLOR_GROUPS, PROFILE_SYSTEMS } from '../constants';
 import { analyzeDrawing, generateSalesPitch, analyzeShadingImage, ShadingAnalysisResult } from '../services/geminiService';
 import { generateCNCCSV } from '../services/cncService';
-import { generateDXF } from '../services/dxfService';
+import { generateDXF, generateProjectDXF } from '../services/dxfService';
 import { getAggregatedGlassOrder, getAggregatedCuttingList, getProjectAccessorySummary, calculateProjectOptimization, SystemOptimization } from '../services/optimizationService';
 import { getColorPricePerKg, getActiveCurrency, getCurrencySymbol, getExchangeRate, getConvertedAccessoryPrice, getUnitSashLaborCounts } from '../services/priceCalculator';
 import { v4 as uuidv4 } from 'uuid';
@@ -2721,6 +2721,25 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     setScannedReviewUnits(null);
   };
 
+  const triggerDownload = (content: BlobPart, mimeType: string, rawFilename: string) => {
+    const safeFilename = (rawFilename || 'export')
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .replace(/\s+/g, '_')
+      .trim() || 'export';
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = safeFilename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      if (a.parentNode) document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 10000);
+  };
+
   const handleExportCNC = () => {
     const machine = machines.find(m => m.id === selectedMachineId) || machines[0];
     if (!machine) {
@@ -2728,25 +2747,20 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
         return;
     }
     const csvData = generateCNCCSV(project.units, systems, machine);
-    const blob = new Blob([csvData], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${project.name}_CNC_${machine.name}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerDownload(csvData, 'text/csv;charset=utf-8', `${project.name}_CNC_${machine.name}.csv`);
   };
 
   const handleExportDXF = (unit: Unit) => {
     const system = getSystemForUnit(unit, systems);
     const dxfData = generateDXF(unit, system);
-    const blob = new Blob([dxfData], { type: 'application/dxf' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${unit.name}_${system.name}.dxf`;
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerDownload(dxfData, 'application/dxf', `${unit.name}_${system.name}.dxf`);
+  };
+
+  const handleExportAllDXF = () => {
+    const validUnits = project.units.filter(u => u && u.width > 0 && u.height > 0);
+    if (validUnits.length === 0) return;
+    const dxfData = generateProjectDXF(validUnits, systems, (u) => getSystemForUnit(u, systems));
+    triggerDownload(dxfData, 'application/dxf', `${project.name || 'Alumetric_Project'}_All_Units.dxf`);
   };
 
   const handleDuplicateUnit = (unit: Unit) => {
@@ -2798,7 +2812,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     const system = getSystemForUnit(unit, systems);
     if (!system) return { cost: 0, weight: 0, selectedAccs: [], accCost: 0 };
     
-    const cuttingListMap = getAggregatedCuttingList([unit], [system]);
+    const cuttingListMap = getAggregatedCuttingList([{ ...unit, quantity: 1 }], [system]);
     const systemCuts = cuttingListMap[system.name] || [];
     
     let profileWeight = 0;
@@ -2952,142 +2966,170 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   }, [project.units, project.shadingItems, project.isExport, project.discountPercentage, taxRate, systems, accessories]);
 
   return (
-    <div className="flex h-full bg-slate-950 overflow-hidden">
+    <div className="flex flex-1 min-h-0 w-full max-w-full bg-slate-950 overflow-hidden print:overflow-visible print:h-auto">
       <input type="file" ref={fileInputRef} className="hidden" accept="image/*,application/pdf" onChange={handleFileUpload} />
       
-      <div className={`flex-1 flex flex-col h-full overflow-y-auto print:overflow-visible print:bg-white print:text-black ${printModalUnit ? 'print:hidden' : ''}`}>
-        <div className="h-20 border-b border-slate-700 bg-slate-800 px-6 flex items-center justify-between sticky top-0 z-30 print:hidden shadow-xl">
-            <div className="flex items-center gap-4">
-                <button onClick={onBack} className="p-2.5 hover:bg-slate-700 rounded-full text-slate-400 hover:text-white transition-colors border border-white/5">
-                    <ArrowLeft size={20} />
+      <div className={`flex-1 min-w-0 flex flex-col h-full overflow-y-auto overflow-x-hidden print:overflow-visible print:bg-white print:text-black ${printModalUnit ? 'print:hidden' : ''}`}>
+        <div className="border-b border-slate-700 bg-slate-800 px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sticky top-0 z-30 print:hidden shadow-xl w-full max-w-full">
+            <div className="flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+              <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
+                <button onClick={onBack} className="p-2 sm:p-2.5 hover:bg-slate-700 rounded-full text-slate-400 hover:text-white transition-colors border border-white/5 shrink-0">
+                    <ArrowLeft size={18} />
                 </button>
-                <div className="flex flex-col">
-                    <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-2 group cursor-pointer" onClick={() => { setTempProject(project); setIsEditingInfo(true); }}>
-                          <h1 className="text-xl font-bold text-white leading-tight">{project.name}</h1>
-                          <Edit2 size={14} className="text-slate-500 opacity-60 group-hover:opacity-100 transition-opacity" />
+                <div className="flex flex-col min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 group cursor-pointer min-w-0" onClick={() => { setTempProject(project); setIsEditingInfo(true); }}>
+                          <h1 className="text-base sm:text-xl font-bold text-white leading-tight truncate">{project.name}</h1>
+                          <Edit2 size={13} className="text-slate-500 opacity-60 group-hover:opacity-100 transition-opacity shrink-0" />
                         </div>
-                        <span className="text-[10px] bg-blue-500/10 border border-blue-500/10 rounded px-1.5 py-0.5 text-blue-400 font-mono font-bold uppercase ml-1">
+                        <span className="hidden sm:inline-block shrink-0 text-[10px] bg-blue-500/10 border border-blue-500/10 rounded px-1.5 py-0.5 text-blue-400 font-mono font-bold uppercase ml-1">
                           {project.projectNumber || `ALU-${new Date(project.date).getFullYear() || 2026}-${project.id.slice(0, 4).toUpperCase()}`}
                         </span>
                     </div>
-                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{project.client} • {project.date}</span>
+                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest truncate">{project.client} • {project.date}</span>
                 </div>
-            </div>
+              </div>
 
-            <div className="flex items-center gap-4">
+              {/* Quick actions visible on mobile row 1 */}
+              <div className="flex xl:hidden items-center gap-1.5 shrink-0">
                 <button 
                   onClick={onToggleTheme} 
-                  className="p-1.5 text-slate-400 hover:text-white transition-colors border border-white/5 rounded flex items-center justify-center p-2"
+                  className="p-2 text-slate-400 hover:text-white transition-colors border border-white/5 rounded-lg flex items-center justify-center shrink-0"
                   title={theme === 'light' ? (lang === 'tr' ? 'Karanlık Tema' : 'Dark Theme') : (lang === 'tr' ? 'Aydınlık Tema' : 'Light Theme')}
                 >
-                  {theme === 'light' ? <Moon size={16} className="text-slate-500 hover:text-indigo-500" /> : <Sun size={16} className="text-amber-400" />}
+                  {theme === 'light' ? <Moon size={15} className="text-slate-500 hover:text-indigo-500" /> : <Sun size={15} className="text-amber-400" />}
                 </button>
-                <button
-                  onClick={handleToggleAppMode}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all text-[11px] font-extrabold uppercase tracking-wider select-none ${
-                    appMode === 'quoting' 
-                      ? 'bg-slate-950/80 hover:bg-slate-950 border-white/5 text-blue-400 hover:text-blue-300' 
-                      : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20'
-                  }`}
-                  title={lang === 'tr' ? 'Çalışma Modunu Değiştir' : 'Toggle App Mode'}
+                <button 
+                  onClick={() => fileInputRef.current?.click()} 
+                  disabled={isScanning}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white p-2 sm:px-3 sm:py-2 rounded-xl flex items-center gap-1.5 font-bold text-xs shadow-lg transition-all"
+                  title={t(lang, 'scanDrawing')}
                 >
-                  <Cpu size={14} className={appMode === 'manufacturing' ? 'text-emerald-400 animate-pulse' : 'text-blue-400'} />
-                  <span>
-                    {appMode === 'quoting' 
-                      ? (lang === 'tr' ? 'Hızlı Teklif' : 'Fast Quoting') 
-                      : (lang === 'tr' ? 'Üretim & CNC' : 'Production & CNC')}
-                  </span>
+                  {isScanning ? <Loader2 className="animate-spin" size={16} /> : <ScanSearch size={16} />}
                 </button>
+                <button onClick={onAddUnit} className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-xl flex items-center gap-1 font-bold text-xs shadow-lg whitespace-nowrap">
+                  <Plus size={16} strokeWidth={3} />
+                  <span>{t(lang, 'addPosition')}</span>
+                </button>
+              </div>
+            </div>
 
-                {/* Currency Switcher in Header */}
-                <div className="flex bg-slate-950 p-1 rounded-xl border border-white/5 items-center select-none" title={lang === 'tr' ? 'Teklif Para Birimi' : 'Proposal Currency'}>
+            <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 sm:gap-3 min-w-0 max-w-full">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 max-w-full">
                   <button 
-                    onClick={() => {
-                      localStorage.setItem('alucraft_currency', 'TRY');
-                      window.dispatchEvent(new Event('alucraft_settings_changed'));
-                    }} 
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-200 ${currency === 'TRY' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+                    onClick={onToggleTheme} 
+                    className="hidden xl:flex p-2 text-slate-400 hover:text-white transition-colors border border-white/5 rounded-lg items-center justify-center shrink-0"
+                    title={theme === 'light' ? (lang === 'tr' ? 'Karanlık Tema' : 'Dark Theme') : (lang === 'tr' ? 'Aydınlık Tema' : 'Light Theme')}
                   >
-                    TL (₺)
+                    {theme === 'light' ? <Moon size={16} className="text-slate-500 hover:text-indigo-500" /> : <Sun size={16} className="text-amber-400" />}
                   </button>
-                  <button 
-                    onClick={() => {
-                      localStorage.setItem('alucraft_currency', 'USD');
-                      window.dispatchEvent(new Event('alucraft_settings_changed'));
-                    }} 
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-200 ${currency === 'USD' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+                  <button
+                    onClick={handleToggleAppMode}
+                    className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border transition-all text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider select-none shrink-0 ${
+                      appMode === 'quoting' 
+                        ? 'bg-slate-950/80 hover:bg-slate-950 border-white/5 text-blue-400 hover:text-blue-300' 
+                        : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20'
+                    }`}
+                    title={lang === 'tr' ? 'Çalışma Modunu Değiştir' : 'Toggle App Mode'}
                   >
-                    USD ($)
+                    <Cpu size={13} className={appMode === 'manufacturing' ? 'text-emerald-400 animate-pulse' : 'text-blue-400'} />
+                    <span>
+                      {appMode === 'quoting' 
+                        ? (lang === 'tr' ? 'Hızlı Teklif' : 'Fast Quoting') 
+                        : (lang === 'tr' ? 'Üretim & CNC' : 'Production & CNC')}
+                    </span>
                   </button>
-                  <button 
-                    onClick={() => {
-                      localStorage.setItem('alucraft_currency', 'SAR');
-                      window.dispatchEvent(new Event('alucraft_settings_changed'));
-                    }} 
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-200 ${currency === 'SAR' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
-                  >
-                    SAR (﷼)
-                  </button>
-                  <button 
-                    onClick={() => {
-                      localStorage.setItem('alucraft_currency', 'EUR');
-                      window.dispatchEvent(new Event('alucraft_settings_changed'));
-                    }} 
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-200 ${currency === 'EUR' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
-                  >
-                    EUR (€)
-                  </button>
+
+                  {/* Currency Switcher in Header */}
+                  <div className="flex bg-slate-950 p-0.5 sm:p-1 rounded-xl border border-white/5 items-center select-none shrink-0" title={lang === 'tr' ? 'Teklif Para Birimi' : 'Proposal Currency'}>
+                    <button 
+                      onClick={() => {
+                        localStorage.setItem('alucraft_currency', 'TRY');
+                        window.dispatchEvent(new Event('alucraft_settings_changed'));
+                      }} 
+                      className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-200 ${currency === 'TRY' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+                    >
+                      TL
+                    </button>
+                    <button 
+                      onClick={() => {
+                        localStorage.setItem('alucraft_currency', 'USD');
+                        window.dispatchEvent(new Event('alucraft_settings_changed'));
+                      }} 
+                      className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-200 ${currency === 'USD' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+                    >
+                      USD
+                    </button>
+                    <button 
+                      onClick={() => {
+                        localStorage.setItem('alucraft_currency', 'SAR');
+                        window.dispatchEvent(new Event('alucraft_settings_changed'));
+                      }} 
+                      className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-200 ${currency === 'SAR' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+                    >
+                      SAR
+                    </button>
+                    <button 
+                      onClick={() => {
+                        localStorage.setItem('alucraft_currency', 'EUR');
+                        window.dispatchEvent(new Event('alucraft_settings_changed'));
+                      }} 
+                      className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all duration-200 ${currency === 'EUR' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+                    >
+                      EUR
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex bg-slate-950 p-1 rounded-xl border border-white/5">
-                    <button onClick={() => setActiveTab('details')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'details' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                {/* Horizontally safe Tab Bar */}
+                <div className="flex bg-slate-950 p-1 rounded-xl border border-white/5 overflow-x-auto max-w-full w-full sm:w-auto gap-1">
+                    <button onClick={() => setActiveTab('details')} className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 ${activeTab === 'details' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
                         {t(lang, 'detailsTab')}
                     </button>
-                    <button onClick={() => setActiveTab('quote')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'quote' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                    <button onClick={() => setActiveTab('quote')} className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 ${activeTab === 'quote' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
                         {t(lang, 'quoteTab')}
                     </button>
-                    <button onClick={() => setActiveTab('shading')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'shading' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
-                        {lang === 'tr' ? 'Gölgelendirme (ShadeVision)' : 'Shading (ShadeVision)'}
+                    <button onClick={() => setActiveTab('shading')} className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 ${activeTab === 'shading' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                        {lang === 'tr' ? 'Gölgelendirme' : 'Shading'}
                     </button>
                     {appMode === 'manufacturing' ? (
                       <>
-                        <button onClick={() => setActiveTab('production')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'production' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                        <button onClick={() => setActiveTab('production')} className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 ${activeTab === 'production' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
                             {t(lang, 'productionTab')}
                         </button>
-                        <button onClick={() => setActiveTab('cnc')} className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'cnc' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                        <button onClick={() => setActiveTab('cnc')} className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 ${activeTab === 'cnc' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
                             {t(lang, 'cncSectionTab')}
                         </button>
                       </>
                     ) : (
                       <button 
                         onClick={handleToggleAppMode} 
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 transition-all border border-emerald-500/20 ml-1 cursor-pointer"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 transition-all border border-emerald-500/20 cursor-pointer whitespace-nowrap shrink-0"
                         title={lang === 'tr' ? 'Üretim ve CNC modülünü açmak için tıklayın' : 'Click to enable Production & CNC module'}
                       >
                         <Cpu size={13} className="text-emerald-400 animate-pulse" />
-                        <span>{lang === 'tr' ? '+ Üretim Modülünü Aç' : '+ Enable Production'}</span>
+                        <span>{lang === 'tr' ? '+ Üretim' : '+ Production'}</span>
                       </button>
                     )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="hidden xl:flex items-center gap-2 shrink-0">
                   <button 
                     onClick={() => fileInputRef.current?.click()} 
                     disabled={isScanning}
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl flex items-center gap-2 font-bold shadow-lg shadow-indigo-500/10 transition-all border border-transparent"
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl flex items-center gap-2 font-bold text-xs shadow-lg shadow-indigo-500/10 transition-all border border-transparent whitespace-nowrap"
                   >
-                    {isScanning ? <Loader2 className="animate-spin" size={18} /> : <ScanSearch size={18} />}
-                    <span className="hidden md:inline">{t(lang, 'scanDrawing')}</span>
+                    {isScanning ? <Loader2 className="animate-spin" size={16} /> : <ScanSearch size={16} />}
+                    <span>{t(lang, 'scanDrawing')}</span>
                   </button>
-                  <button onClick={onAddUnit} className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl flex items-center gap-2 font-bold shadow-lg">
-                      <Plus size={18} strokeWidth={3} /> {t(lang, 'addPosition')}
+                  <button onClick={onAddUnit} className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl flex items-center gap-2 font-bold text-xs shadow-lg whitespace-nowrap">
+                      <Plus size={16} strokeWidth={3} /> {t(lang, 'addPosition')}
                   </button>
                 </div>
             </div>
         </div>
 
-        <div className="flex-1 p-8 space-y-12 max-w-7xl mx-auto w-full print:p-0 print:space-y-4 print:max-w-none">
+        <div className="flex-1 p-3 sm:p-6 lg:p-8 space-y-6 sm:space-y-12 max-w-7xl mx-auto w-full print:p-0 print:space-y-4 print:max-w-none">
             {activeTab === 'details' && (
                 <>
                     {/* Visual Status Workflow Bar */}
@@ -3212,9 +3254,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                       <Layers size={14} /> {lang === 'tr' ? 'Akıllı Toplu Düzenleme' : 'Smart Bulk Edit'}
                                   </button>
                                 )}
-                                <button onClick={() => {
-                                    project.units.forEach(u => handleExportDXF(u));
-                                }} className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-emerald-500/10">
+                                <button onClick={handleExportAllDXF} className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-emerald-500/10">
                                     <Download size={14} /> {t(lang, 'downloadDxf')} (All)
                                 </button>
                                 <button onClick={() => window.print()} className="flex items-center gap-2 px-4 py-2 bg-sky-500 hover:bg-sky-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-sky-500/10">
@@ -3557,7 +3597,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                         lang={lang} 
                     />
 
-                    <div className="bg-white text-black p-12 print:p-2 rounded-[2rem] print:rounded-none shadow-2xl print:shadow-none min-h-[1000px] print:min-h-0 flex flex-col border border-slate-200 print:border-none relative overflow-hidden">
+                    <div className="bg-white text-black p-4 sm:p-8 lg:p-12 print:p-2 rounded-2xl sm:rounded-[2rem] print:rounded-none shadow-2xl print:shadow-none min-h-[1000px] print:min-h-0 flex flex-col border border-slate-200 print:border-none relative overflow-hidden">
                         {/* ALUMETRIC DEMO Watermark for Proposal Print / PDF */}
                         {isDemo && (
                             <div className="absolute inset-0 pointer-events-none z-10 flex flex-col justify-around overflow-hidden select-none opacity-[0.06] print:opacity-[0.12] text-slate-900 font-black">
@@ -3577,8 +3617,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                         )}
 
                         {/* Header */}
-                        <div className="flex justify-between items-start border-b-2 border-slate-100 pb-10 mb-10 relative z-10">
-                            <div className="flex items-start gap-5">
+                        <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start gap-4 border-b-2 border-slate-100 pb-6 sm:pb-10 mb-6 sm:mb-10 relative z-10">
+                            <div className="flex items-start gap-4 sm:gap-5">
                                 {companyLogo && (
                                     <div className="relative group/logo shrink-0">
                                         <img src={companyLogo} alt="Company Logo" className="max-h-20 max-w-[150px] object-contain rounded-lg border border-slate-250 p-1 bg-white" />
@@ -3592,25 +3632,25 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                     </div>
                                 )}
                                 <div>
-                                    <h1 className="text-4xl font-black text-slate-900 mb-2 uppercase tracking-tight">{t(lang, 'printQuote')}</h1>
-                                    <div className="text-sm font-black text-blue-600 font-mono tracking-widest uppercase mb-2">
+                                    <h1 className="text-2xl sm:text-4xl font-black text-slate-900 mb-2 uppercase tracking-tight">{t(lang, 'printQuote')}</h1>
+                                    <div className="text-xs sm:text-sm font-black text-blue-600 font-mono tracking-widest uppercase mb-2">
                                         {lang === 'tr' ? 'TEKLİF NO' : 'QUOTE REF'}: {project.projectNumber || `ALU-${new Date(project.date).getFullYear() || 2026}-${project.id.slice(0, 4).toUpperCase()}`}
                                     </div>
-                                    <p className="text-slate-500 font-bold uppercase tracking-widest text-xs flex items-center gap-2">
-                                        <Globe size={14} className="text-blue-600" /> ALUMETRIC Engineering Suite • {project.date}
+                                    <p className="text-slate-500 font-bold uppercase tracking-widest text-[11px] sm:text-xs flex items-center gap-2">
+                                        <Globe size={14} className="text-blue-600 shrink-0" /> ALUMETRIC Engineering Suite • {project.date}
                                     </p>
                                 </div>
                             </div>
-                            <div className="text-right">
+                            <div className="sm:text-right print:text-right">
                                 <div className="text-slate-400 text-[10px] font-black uppercase mb-1">{t(lang, 'clientName')}</div>
-                                <div className="text-xl font-black text-slate-800">{project.client}</div>
+                                <div className="text-lg sm:text-xl font-black text-slate-800">{project.client}</div>
                                 <div className="text-slate-500 text-sm mt-1">{project.name}</div>
                             </div>
                         </div>
 
                         {/* Cover Letter */}
-                        <div className="mb-12">
-                            <div className="flex items-center justify-between mb-4 print:hidden">
+                        <div className="mb-8 sm:mb-12">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4 print:hidden">
                                 <h2 className="text-sm font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                     <FileCheck size={16} className="text-blue-600" /> {t(lang, 'coverLetter')}
                                 </h2>
@@ -3627,7 +3667,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 value={project.quoteText || ''}
                                 onChange={e => onUpdateProject({...project, quoteText: e.target.value})}
                                 placeholder={t(lang, 'draftPlaceholder')}
-                                className="w-full border-none focus:ring-0 p-0 text-slate-700 leading-relaxed min-h-[400px] resize-none text-base italic print:hidden"
+                                className="w-full border-none focus:ring-0 p-0 text-slate-700 leading-relaxed min-h-[240px] sm:min-h-[400px] resize-none text-sm sm:text-base italic print:hidden"
                             />
                             <div className="hidden print:block text-slate-700 leading-relaxed text-base italic whitespace-pre-wrap">
                                 {project.quoteText || ''}
@@ -3635,8 +3675,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                         </div>
 
                         {/* Itemized List */}
-                        <div className="flex-1">
-                            <table className="w-full border-collapse mb-10 table-fixed">
+                        <div className="flex-1 overflow-x-auto print:overflow-visible">
+                            <table className="w-full min-w-[680px] print:min-w-0 border-collapse mb-10 table-fixed">
                                 <thead>
                                     <tr className="border-b-2 border-slate-900 bg-slate-50">
                                         <th className="py-4 px-2 print:py-2 text-left text-xs font-black uppercase tracking-widest text-slate-500 w-[5%] print:w-[5%]">POS</th>
