@@ -174,6 +174,9 @@ export const calculateProjectCost = (
   let subTotal = 0;
 
   project.units.forEach((unit) => {
+    if (!unit || !Number.isFinite(unit.width) || !Number.isFinite(unit.height) || unit.width <= 0 || unit.height <= 0) {
+      return;
+    }
     let system = systems.find(s => s.id === unit.system);
     if (!system) {
       system = systems.find(s => s.name.toLowerCase().includes(unit.system.toLowerCase()));

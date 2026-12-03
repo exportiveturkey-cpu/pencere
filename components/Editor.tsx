@@ -6,7 +6,7 @@ import ThreeDPreview, { ThreeDPreviewHandle } from './ThreeDPreview';
 import CrossSection from './CrossSection';
 import { INITIAL_ROOT_NODE, GLASS_TYPES, COLOR_GROUPS, KURTOGLU_70T_CATALOG, KURTOGLU_51LS_CATALOG, KURTOGLU_KTR64T_CATALOG } from '../constants';
 import { v4 as uuidv4 } from 'uuid';
-import { ArrowLeft, Save, SplitSquareHorizontal, SplitSquareVertical, Trash2, Layout, Settings2, Ruler, MousePointer2, Undo2, ChevronUp, Wrench, Box, Square, Triangle, Circle, BoxSelect, Monitor, ZoomIn, ZoomOut, Maximize, Layers, Sparkles, Zap, Package, Check, Sun, Moon, Loader2, Camera, Upload, X, Image as ImageIcon, ArrowLeftRight, Copy, Printer, Download, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Save, SplitSquareHorizontal, SplitSquareVertical, Trash2, Layout, Settings2, Ruler, MousePointer2, Undo2, ChevronUp, Wrench, Box, Square, Triangle, Circle, BoxSelect, Monitor, ZoomIn, ZoomOut, Maximize, Layers, Sparkles, Zap, Package, Check, Sun, Moon, Loader2, Camera, Upload, X, Image as ImageIcon, ArrowLeftRight, Copy, Printer, Download, RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { t } from '../translations';
 import { extractGlassPanes } from '../services/optimizationService';
 
@@ -1008,6 +1008,14 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
   const [quantity, setQuantity] = useState(initialUnit?.quantity || 1);
   const [shape, setShape] = useState<UnitShape>(initialUnit?.shape || 'rect');
   const [archHeight, setArchHeight] = useState(initialUnit?.archHeight || 400);
+
+  const isWidthValid = Number.isFinite(width) && width > 0;
+  const isHeightValid = Number.isFinite(height) && height > 0;
+  const isArchHeightValid = shape !== 'arch' || (Number.isFinite(archHeight) && archHeight > 0);
+  const isDimensionsValid = isWidthValid && isHeightValid && isArchHeightValid;
+  const safePreviewWidth = isWidthValid ? width : 100;
+  const safePreviewHeight = isHeightValid ? height : 100;
+  const safePreviewArchHeight = Number.isFinite(archHeight) && archHeight > 0 ? archHeight : 100;
   const [viewPerspective, setViewPerspective] = useState<'interior' | 'exterior'>(initialUnit?.viewPerspective || 'interior');
   const [unitType, setUnitType] = useState<'window' | 'door'>(() => {
     if (initialUnit?.unitType) return initialUnit.unitType;
@@ -1484,6 +1492,10 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
 
     // Clear canvas
     ctx.clearRect(0, 0, w, h);
+
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+      return;
+    }
 
     // Padding for dimensions
     const padX = 60;
@@ -2249,6 +2261,7 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
   const parentId = selectedNodeId ? findParentId(rootNode, selectedNodeId) : null;
 
   const handleSave = () => {
+    if (!isDimensionsValid) return;
     const glassObj = GLASS_TYPES.find(g => g.id === glassTypeId) || GLASS_TYPES[0];
     const customPriceNum = customGlassPriceInput.trim() !== '' ? Number(customGlassPriceInput) : undefined;
 
@@ -2294,6 +2307,7 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
   };
 
   const handleSaveAsNew = () => {
+    if (!isDimensionsValid) return;
     const glassObj = GLASS_TYPES.find(g => g.id === glassTypeId) || GLASS_TYPES[0];
     const customPriceNum = customGlassPriceInput.trim() !== '' ? Number(customGlassPriceInput) : undefined;
     
@@ -2589,9 +2603,9 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
 
   const currentUnitFor3D: Unit = {
     id: 'temp',
-    name, width, height, system: systemId,
+    name, width: safePreviewWidth, height: safePreviewHeight, system: systemId,
     color, specificColor, glassType: glassTypeId, glassThickness: 24,
-    rootNode, quantity, shape, archHeight, hasThreshold, includeGlass,
+    rootNode, quantity, shape, archHeight: safePreviewArchHeight, hasThreshold, includeGlass,
     customGlassPrice: customGlassPriceInput.trim() !== '' ? Number(customGlassPriceInput) : undefined,
     viewPerspective
   };
@@ -2680,13 +2694,19 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
               <button 
                 type="button"
                 onClick={handleSaveAsNew} 
-                className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg shadow-emerald-900/30 border border-emerald-400/30"
-                title={lang === 'tr' ? 'Bu pozisyonun birebir kopyasını oluşturup yeni poz olarak kaydeder' : 'Duplicate as a new position'}
+                disabled={!isDimensionsValid}
+                className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg shadow-emerald-900/30 border border-emerald-400/30"
+                title={!isDimensionsValid ? (lang === 'tr' ? 'Kaydetmek için genişlik ve yükseklik 0 mm\'den büyük olmalıdır' : 'Width and height must be greater than 0 mm to save') : (lang === 'tr' ? 'Bu pozisyonun birebir kopyasını oluşturup yeni poz olarak kaydeder' : 'Duplicate as a new position')}
               >
                 <Copy size={18} /> {lang === 'tr' ? 'Farklı Kaydet (Yeni Poz)' : 'Save as New'}
               </button>
             )}
-            <button onClick={handleSave} className="bg-blue-600 hover:bg-blue-500 text-white px-8 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg shadow-blue-900/20">
+            <button 
+              onClick={handleSave} 
+              disabled={!isDimensionsValid}
+              className="bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white px-8 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all shadow-lg shadow-blue-900/20"
+              title={!isDimensionsValid ? (lang === 'tr' ? 'Kaydetmek için genişlik ve yükseklik 0 mm\'den büyük olmalıdır' : 'Width and height must be greater than 0 mm to save') : undefined}
+            >
               <Save size={18} /> {t(lang, 'saveUnit')}
             </button>
         </div>
@@ -2701,15 +2721,25 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
                 </div>
                 <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
-                        <div className="bg-slate-950 p-2.5 rounded-xl border border-white/5">
+                        <div className={`bg-slate-950 p-2.5 rounded-xl border transition-colors ${!isWidthValid ? 'border-rose-500/70 ring-1 ring-rose-500/30' : 'border-white/5'}`}>
                             <label className="block text-[9px] text-slate-500 mb-0.5 uppercase">{t(lang, 'width')}</label>
-                            <input type="number" value={width} onChange={e => setWidth(Number(e.target.value))} className="bg-transparent text-white font-mono font-bold w-full outline-none text-sm" />
+                            <input type="number" min="1" value={width} onChange={e => setWidth(Number(e.target.value))} className="bg-transparent text-white font-mono font-bold w-full outline-none text-sm" />
                         </div>
-                        <div className="bg-slate-950 p-2.5 rounded-xl border border-white/5">
+                        <div className={`bg-slate-950 p-2.5 rounded-xl border transition-colors ${!isHeightValid ? 'border-rose-500/70 ring-1 ring-rose-500/30' : 'border-white/5'}`}>
                             <label className="block text-[9px] text-slate-500 mb-0.5 uppercase">{t(lang, 'height')}</label>
-                            <input type="number" value={height} onChange={e => setHeight(Number(e.target.value))} className="bg-transparent text-white font-mono font-bold w-full outline-none text-sm" />
+                            <input type="number" min="1" value={height} onChange={e => setHeight(Number(e.target.value))} className="bg-transparent text-white font-mono font-bold w-full outline-none text-sm" />
                         </div>
                     </div>
+                    {!isDimensionsValid && (
+                      <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px] font-bold flex items-start gap-2">
+                        <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                        <span>
+                          {lang === 'tr'
+                            ? 'Geçersiz ölçü: Genişlik, yükseklik ve kemer değerleri 0 mm\'den büyük olmalıdır.'
+                            : 'Invalid dimensions: Width, height, and arch values must be greater than 0 mm.'}
+                        </span>
+                      </div>
+                    )}
                     <div className="bg-slate-950 p-2.5 rounded-xl border border-white/5">
                         <label className="block text-[9px] text-slate-500 mb-0.5 uppercase">{t(lang, 'quantity')}</label>
                         <div className="flex items-center gap-2">
@@ -2805,9 +2835,9 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
                         </div>
                     </div>
                     {shape === 'arch' && (
-                      <div className="bg-slate-950 p-2.5 rounded-xl border border-white/5 animate-in fade-in slide-in-from-top-1">
+                      <div className={`bg-slate-950 p-2.5 rounded-xl border animate-in fade-in slide-in-from-top-1 ${!isArchHeightValid ? 'border-rose-500/70 ring-1 ring-rose-500/30' : 'border-white/5'}`}>
                           <label className="block text-[9px] text-slate-500 mb-0.5 uppercase">{t(lang, 'archHeight')}</label>
-                          <input type="number" value={archHeight} onChange={e => setArchHeight(Number(e.target.value))} className="bg-transparent text-white font-mono font-bold w-full outline-none text-sm" />
+                          <input type="number" min="1" value={archHeight} onChange={e => setArchHeight(Number(e.target.value))} className="bg-transparent text-white font-mono font-bold w-full outline-none text-sm" />
                       </div>
                     )}
                     <div className="space-y-1">
@@ -3811,16 +3841,16 @@ max="0.95"
                       </div>
 
                       <svg 
-                        width={width * 0.2} 
-                        height={height * 0.2} 
-                        viewBox={`0 0 ${width} ${height}`} 
+                        width={safePreviewWidth * 0.2} 
+                        height={safePreviewHeight * 0.2} 
+                        viewBox={`0 0 ${safePreviewWidth} ${safePreviewHeight}`} 
                         className="drop-shadow-2xl overflow-visible transition-transform duration-300"
                       >
                           <Visualizer 
-                              node={rootNode} width={width} height={height} 
+                              node={rootNode} width={safePreviewWidth} height={safePreviewHeight} 
                               system={selectedSystem}
                               selectedNodeId={selectedNodeId} onSelectNode={setSelectedNodeId}
-                              shape={shape} archHeight={archHeight}
+                              shape={shape} archHeight={safePreviewArchHeight}
                               theme={theme}
                               hasThreshold={hasThreshold}
                               lang={lang}

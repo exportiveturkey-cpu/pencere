@@ -80,6 +80,9 @@ const findSystem = (systemId: string, systems: ProfileSystem[]): ProfileSystem |
 };
 
 const extractCuts = (unit: Unit, system: ProfileSystem): (CutPieceDetail & { weightPerMeter?: number })[] => {
+  if (!unit || !Number.isFinite(unit.width) || !Number.isFinite(unit.height) || unit.width <= 0 || unit.height <= 0) {
+    return [];
+  }
   const cuts: (CutPieceDetail & { weightPerMeter?: number })[] = [];
   const config = system.correctionConfig || { sashOverlap: 8, glassClearance: 5, mullionCorrection: 0, frameCornerWelding: 0 };
   const unitColor = unit.specificColor || unit.color || 'RAL 7016';
@@ -521,6 +524,9 @@ export const getAggregatedGlassOrder = (units: Unit[], systems: ProfileSystem[])
 };
 
 export const extractGlassPanes = (unit: Unit, system: ProfileSystem): GlassOrderItem[] => {
+  if (!unit || !Number.isFinite(unit.width) || !Number.isFinite(unit.height) || unit.width <= 0 || unit.height <= 0) {
+    return [];
+  }
   const panes: GlassOrderItem[] = [];
   const config = system.correctionConfig || { glassClearance: 5, sashOverlap: 8 };
   const frameWidth = system.frameWidth;
@@ -578,6 +584,9 @@ export const getProjectAccessorySummary = (units: Unit[], accessories: Accessory
   const summary: Record<string, AccessorySummaryItem> = {};
 
   units.forEach(unit => {
+    if (!unit || !Number.isFinite(unit.width) || !Number.isFinite(unit.height) || unit.width <= 0 || unit.height <= 0) {
+      return;
+    }
     const unitQty = unit.quantity || 1;
     const perimeterM = (2 * (unit.width + unit.height)) / 1000;
 

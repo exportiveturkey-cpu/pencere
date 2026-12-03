@@ -100,18 +100,23 @@ export function getSegmentsFromCuts(cuts: number[], totalLength: number): Segmen
 }
 
 export const getViewBoxWithDimensions = (w: number, h: number) => {
-  const padX = Math.max(75, Math.round(w * 0.14));
-  const padY = Math.max(75, Math.round(h * 0.12));
+  const safeW = Number.isFinite(w) && w > 0 ? w : 100;
+  const safeH = Number.isFinite(h) && h > 0 ? h : 100;
+  const padX = Math.max(75, Math.round(safeW * 0.14));
+  const padY = Math.max(75, Math.round(safeH * 0.12));
   const minX = -padX;
   const minY = -padY;
-  const totalW = w + padX * 2.3;
-  const totalH = h + padY * 2.3;
+  const totalW = safeW + padX * 2.3;
+  const totalH = safeH + padY * 2.3;
   return `${minX} ${minY} ${totalW} ${totalH}`;
 };
 
 const Visualizer: React.FC<VisualizerProps> = ({ 
-  node, width, height, x = 0, y = 0, system, selectedNodeId, onSelectNode, theme = 'light', shape = 'rect', archHeight = 400, hasThreshold = false, lang = 'tr', viewPerspective = 'interior', showDimensions = true, unitType, isDoor
+  node, width: rawWidth, height: rawHeight, x = 0, y = 0, system, selectedNodeId, onSelectNode, theme = 'light', shape = 'rect', archHeight: rawArchHeight = 400, hasThreshold = false, lang = 'tr', viewPerspective = 'interior', showDimensions = true, unitType, isDoor
 }) => {
+  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 1;
+  const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 1;
+  const archHeight = Number.isFinite(rawArchHeight) && rawArchHeight > 0 ? rawArchHeight : 100;
   const isSelected = node.id === selectedNodeId;
   const isRoot = x === 0 && y === 0;
   
@@ -138,20 +143,22 @@ const Visualizer: React.FC<VisualizerProps> = ({
   const clipId = useMemo(() => `clip-${Math.random().toString(36).substr(2, 9)}`, []);
 
   const renderProfileRect = (px: number, py: number, pw: number, ph: number, isSash = false) => {
+    const safePw = Math.max(0, pw);
+    const safePh = Math.max(0, ph);
     const step = 6;
     const bead = 12;
     return (
       <g>
-        <rect x={px} y={py} width={pw} height={ph} fill={isSelected ? profileSelectedFill : profileFill} stroke={strokeColor} strokeWidth={strokeBase} />
-        <rect x={px + step} y={py + step} width={Math.max(0, pw - step * 2)} height={Math.max(0, ph - step * 2)} fill="none" stroke={lineLight} strokeWidth={0.5} />
+        <rect x={px} y={py} width={safePw} height={safePh} fill={isSelected ? profileSelectedFill : profileFill} stroke={strokeColor} strokeWidth={strokeBase} />
+        <rect x={px + step} y={py + step} width={Math.max(0, safePw - step * 2)} height={Math.max(0, safePh - step * 2)} fill="none" stroke={lineLight} strokeWidth={0.5} />
         {isSash ? (
            <>
-            <rect x={px + bead} y={py + bead} width={Math.max(0, pw - bead * 2)} height={Math.max(0, ph - bead * 2)} fill="none" stroke={strokeColor} strokeWidth={0.5} opacity="0.3" />
-            <line x1={px} y1={py} x2={px + pw} y2={py + ph} stroke={lineLight} strokeWidth={0.5} />
-            <line x1={px + pw} y1={py} x2={px} y2={py + ph} stroke={lineLight} strokeWidth={0.5} />
+            <rect x={px + bead} y={py + bead} width={Math.max(0, safePw - bead * 2)} height={Math.max(0, safePh - bead * 2)} fill="none" stroke={strokeColor} strokeWidth={0.5} opacity="0.3" />
+            <line x1={px} y1={py} x2={px + safePw} y2={py + safePh} stroke={lineLight} strokeWidth={0.5} />
+            <line x1={px + safePw} y1={py} x2={px} y2={py + safePh} stroke={lineLight} strokeWidth={0.5} />
            </>
         ) : (
-          <rect x={px + pw - bead} y={py + step} width={bead - step} height={ph - step*2} fill="none" stroke={strokeColor} strokeWidth={0.5} opacity="0.2" />
+          <rect x={px + safePw - bead} y={py + step} width={Math.max(0, bead - step)} height={Math.max(0, safePh - step * 2)} fill="none" stroke={strokeColor} strokeWidth={0.5} opacity="0.2" />
         )}
       </g>
     );

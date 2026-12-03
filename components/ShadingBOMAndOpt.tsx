@@ -1462,7 +1462,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                 </span>
                 <div>
                   <span className="text-2xl font-black text-slate-100">
-                    {pricingSummary.totalMaterialCost.toLocaleString()}
+                    {pricingSummary.totalMaterialCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                   <span className="text-sm font-bold text-slate-400 ml-1.5">{currencySymbol}</span>
                 </div>
@@ -1526,7 +1526,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                 </span>
                 <div>
                   <span className="text-2xl font-black text-slate-100">
-                    {pricingSummary.totalProposalPrice.toLocaleString()}
+                    {pricingSummary.totalProposalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                   <span className="text-sm font-bold text-slate-400 ml-1.5">{currencySymbol}</span>
                 </div>
@@ -1737,7 +1737,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                                 </button>
                               </div>
                               <div className="text-[11px] text-slate-300 font-bold mt-0.5">
-                                {unitCost.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} {currencySymbol}
+                                {unitCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}
                               </div>
                               <span className="text-[9px] text-slate-500 font-mono font-medium">
                                 ({((lenMeters / (item.quantity || 1))).toFixed(2)} m × {weightVal.toFixed(2)} kg × {config.aluminiumKgPrice ?? 5.5} {currencySymbol})
@@ -1772,7 +1772,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                             </div>
                           ) : (
                             <div className="flex items-center justify-end gap-1.5 group/cost">
-                              <span>{unitCost.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} {currencySymbol}</span>
+                              <span>{unitCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
                               <button
                                 onClick={() => handleStartEditingCost(defaultCodeOfThisItem, unitCost)}
                                 className="opacity-0 group-hover/cost:opacity-100 text-indigo-400 hover:text-indigo-300 transition-opacity p-0.5"
@@ -1786,7 +1786,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                       </td>
                       {/* Toplam Tutar Column */}
                       <td className="px-6 py-4 text-right font-mono font-bold text-xs text-emerald-400">
-                        {totalCostOfItem.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} {currencySymbol}
+                        {totalCostOfItem.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}
                       </td>
                       <td className="px-6 py-4 text-center print:hidden">
                         {isBeingEdited ? (
@@ -1865,18 +1865,18 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                       <div className="border-t border-white/5 pt-3.5 mt-2.5 space-y-2">
                         <div className="flex justify-between items-center text-[11px]">
                           <span className="text-slate-400 font-medium">{lang === 'tr' ? 'Birim Malzeme Maliyeti:' : 'Unit Material Cost:'}</span>
-                          <span className="font-mono font-bold text-slate-300">{priceResult.totalCost.toLocaleString()} {currencySymbol}</span>
+                          <span className="font-mono font-bold text-slate-300">{priceResult.totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
                         </div>
                         <div className="flex justify-between items-center text-[11px]">
                           <span className="text-slate-400 font-medium">
                             {lang === 'tr' ? `Maliyet + %${localMarkupPercentage} Kar Marjı:` : `Cost + ${localMarkupPercentage}% Markup:`}
                           </span>
-                          <span className="font-mono font-bold text-indigo-400">{priceResult.finalPrice.toLocaleString()} {currencySymbol}</span>
+                          <span className="font-mono font-bold text-indigo-400">{priceResult.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
                         </div>
                         <div className="flex justify-between items-center text-[11px] pt-1.5 border-t border-white/5 border-dashed">
                           <span className="text-slate-400 font-semibold">{lang === 'tr' ? 'Mevcut Teklif Birim Fiyatı:' : 'Current Offer Unit Price:'}</span>
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-black text-slate-100">{item.unitPrice?.toLocaleString() || '0'} {currencySymbol}</span>
+                            <span className="font-mono font-black text-slate-100">{(item.unitPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
                             {hasDifference ? (
                               <button
                                 onClick={() => {
@@ -2335,7 +2335,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                               ) : (
                                 <div className="flex items-center justify-end gap-1.5">
                                   <span className="text-emerald-400">
-                                    {currentItemCost.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} $
+                                    {currentItemCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $
                                   </span>
                                 </div>
                               )}

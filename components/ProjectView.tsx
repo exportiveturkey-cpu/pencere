@@ -2777,6 +2777,23 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   };
 
   const getUnitStats = (unit: Unit) => {
+    if (!unit || !Number.isFinite(unit.width) || !Number.isFinite(unit.height) || unit.width <= 0 || unit.height <= 0) {
+      return {
+        cost: 0,
+        weight: 0,
+        selectedAccs: [],
+        accCost: 0,
+        laborRate: 0,
+        colorPrice: 0,
+        tiltTurnLaborCost: 0,
+        tiltTurnCount: 0,
+        tiltTurnRate: 0,
+        hbsbLaborCost: 0,
+        slidingCount: 0,
+        hbsbRate: 0,
+        totalLaborCost: 0
+      };
+    }
     // Robust system lookup
     const system = getSystemForUnit(unit, systems);
     if (!system) return { cost: 0, weight: 0, selectedAccs: [], accCost: 0 };
@@ -3216,7 +3233,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                             </div>
                             <div className="bg-slate-900/40 p-5 rounded-2xl border border-white/5 print:bg-slate-50 print:border-slate-200">
                                 <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest block mb-1 print:text-slate-400">{t(lang, 'grandTotal')}</span>
-                                <span className="text-2xl font-bold text-emerald-400 print:text-emerald-600">{currencySymbol}{projectTotalStats.grandTotal.toLocaleString()}</span>
+                                <span className="text-2xl font-bold text-emerald-400 print:text-emerald-600">{currencySymbol}{projectTotalStats.grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             </div>
                         </div>
                     </div>
@@ -3309,7 +3326,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 </div>
                                               </div>
                                               <span className="text-emerald-400 font-mono font-bold text-sm print:text-emerald-700 shrink-0">
-                                                  {currencySymbol}{(stats.cost * (unit.quantity || 1)).toLocaleString()}
+                                                  {currencySymbol}{(stats.cost * (unit.quantity || 1)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                               </span>
                                             </div>
                                             <div className="grid grid-cols-2 gap-3">
@@ -3411,7 +3428,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                             </div>
                                                         </div>
                                                         <span className="text-emerald-400 font-mono font-bold text-sm print:text-emerald-700 shrink-0">
-                                                            {currencySymbol}{(item.unitPrice * (item.quantity || 1)).toLocaleString()}
+                                                            {currencySymbol}{(item.unitPrice * (item.quantity || 1)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </span>
                                                     </div>
                                                     <div className="grid grid-cols-4 gap-1.5">
@@ -3894,10 +3911,10 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                     {showCostDetails && (
                                                                         <div className="text-slate-500 font-mono text-[11px] whitespace-nowrap text-right">
                                                                             <span>
-                                                                                {acc.qty.toFixed(1)} {acc.unit === 'meter' ? t(lang, 'unitMeter') : t(lang, 'unitPce')} x {currencySymbol}{acc.price.toLocaleString(undefined, { minimumFractionDigits: 2 })} = 
+                                                                                {acc.qty.toFixed(1)} {acc.unit === 'meter' ? t(lang, 'unitMeter') : t(lang, 'unitPce')} x {currencySymbol}{acc.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} = 
                                                                             </span>
                                                                             <span className="font-bold text-slate-900 ml-1">
-                                                                                {currencySymbol}{(acc.price * acc.qty).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                                                {currencySymbol}{(acc.price * acc.qty).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                                             </span>
                                                                         </div>
                                                                     )}
@@ -3905,7 +3922,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                               ))}
                                                               {showCostDetails && <div className="flex justify-between border-t border-dashed border-slate-200 pt-1.5 mt-1 text-[11px] text-slate-500 font-bold">
                                                                   <span>{t(lang, 'accessoryCost')}</span>
-                                                                  <span className="text-slate-900">{currencySymbol}{stats.accCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                                                  <span className="text-slate-900">{currencySymbol}{stats.accCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                                                 </div>}
                                                             </div>
                                                         </div>
@@ -4072,8 +4089,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     )}
                                                 </td>
                                                 <td className="py-8 px-2 print:py-3 print:px-1 align-top text-center font-black text-xl print:text-sm text-slate-800 w-[8%] print:w-[8%]">{item.quantity}</td>
-                                                <td className="py-8 px-2 print:py-3 print:px-1 align-top text-right font-black text-lg print:text-xs text-slate-800 w-[11%] print:w-[11%] whitespace-nowrap">{currencySymbol}{item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                                <td className="py-8 px-2 print:py-3 print:px-1 align-top text-right font-black text-xl print:text-xs text-blue-600 w-[11%] print:w-[11%] whitespace-nowrap">{currencySymbol}{finalItemCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                                                <td className="py-8 px-2 print:py-3 print:px-1 align-top text-right font-black text-lg print:text-xs text-slate-800 w-[11%] print:w-[11%] whitespace-nowrap">{currencySymbol}{item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                <td className="py-8 px-2 print:py-3 print:px-1 align-top text-right font-black text-xl print:text-xs text-blue-600 w-[11%] print:w-[11%] whitespace-nowrap">{currencySymbol}{finalItemCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             </tr>
                                         );
                                     })}
@@ -4583,7 +4600,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                             setShadingFormImageUrl(val);
                                             handleUpdateProductTypeImage(shadingFormProduct, val);
                                         }}
-                                        placeholder={lang === 'tr' ? "VizyonPergola veya internet görsel linki yapıştırın..." : "Paste product image link..."}
+                                        placeholder={lang === 'tr' ? "Alumetric veya internet görsel linki yapıştırın..." : "Paste product image link..."}
                                         className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs outline-none focus:border-indigo-500/50 font-mono"
                                     />
                                     
@@ -4712,7 +4729,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 </div>
                                                 <div className="flex items-center gap-3 shrink-0">
                                                     <span className="text-emerald-400 font-mono font-bold text-xs">
-                                                        {currencySymbol}{(item.unitPrice * (item.quantity || 1)).toLocaleString()}
+                                                        {currencySymbol}{(item.unitPrice * (item.quantity || 1)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                     </span>
                                                     <button
                                                         type="button"
@@ -4817,7 +4834,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 </span>
                             </div>
                             <h2 className="text-2xl font-black text-slate-100 uppercase tracking-tight flex flex-wrap items-center gap-2">
-                                <span>VIZYONPERGOLA</span> 
+                                <span>ALUMETRIC</span> 
                                 <span className="text-indigo-400 font-medium font-sans">AI DESIGN STUDIO</span>
                             </h2>
                             <p className="text-xs text-slate-400 mt-1 max-w-xl leading-relaxed">
@@ -6218,7 +6235,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                             {lang === 'tr' ? 'MİMARİ YAPILANDIRMA VE YAPAY ZEKA RAPORU' : 'AI ARCHITECTURAL SPECIFICATION REPORT'}
                                         </h3>
                                         <p className="text-xs text-slate-400 mt-0.5">
-                                            {lang === 'tr' ? 'VizyonPergola akıllı analiz motorları tarafından oluşturuldu' : 'Generated by VizyonPergola design & analysis engines'}
+                                            {lang === 'tr' ? 'Alumetric akıllı analiz motorları tarafından oluşturuldu' : 'Generated by Alumetric design & analysis engines'}
                                         </p>
                                     </div>
                                 </div>
@@ -7988,7 +8005,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                    {lang === 'tr' ? 'VizyonPergola Ürün Görseli (URL veya Seçim)' : 'Product Image (URL or Selection)'}
+                    {lang === 'tr' ? 'Alumetric Ürün Görseli (URL veya Seçim)' : 'Product Image (URL or Selection)'}
                   </label>
                   <span className="text-[8px] font-bold text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded uppercase">
                     {lang === 'tr' ? 'Özel Görsel' : 'Custom Render'}
@@ -8004,8 +8021,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   }}
                   placeholder={
                     lang === 'tr'
-                      ? "VizyonPergola veya internet üzerindeki ürün resmi linkini yapıştırın..."
-                      : "Paste a product image URL from VizyonPergola or anywhere on the web..."
+                      ? "Alumetric veya internet üzerindeki ürün resmi linkini yapıştırın..."
+                      : "Paste a product image URL from Alumetric or anywhere on the web..."
                   }
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
                 />
@@ -8332,7 +8349,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 {sys.productType === 'bioclimatic-pergola' ? (lang === 'tr' ? 'BİOKLİMATİK' : 'BIOCLIMATIC') : sys.productType.toUpperCase()}
                               </span>
                               <span className="text-xs font-bold text-white font-mono">
-                                {currencySymbol}{sys.estimatedSqmPrice.toLocaleString()}
+                                {currencySymbol}{sys.estimatedSqmPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </span>
                             </div>
                             <div>

@@ -327,7 +327,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                     }
                   </h1>
                   <p className="text-slate-400 text-xs font-medium mt-1 print:text-slate-600">
-                    Vizyon Pergola Suite • {new Date().toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                    Alumetric Engineering Suite • {new Date().toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US')}
                   </p>
                 </div>
               </div>
@@ -341,7 +341,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 ) : (
                   <>
                     <div>{lang === 'tr' ? 'Firma: ' : 'Company: '} {displayName}</div>
-                    <div>{lang === 'tr' ? 'Sistem: ' : 'System: '} VIZYON Pergola</div>
+                    <div>{lang === 'tr' ? 'Sistem: ' : 'System: '} Alumetric</div>
                   </>
                 )}
               </div>
@@ -1518,7 +1518,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                       {lang === 'tr' ? 'MÜŞTERİ ÖZEL RAPORU VE TEKLİF GEÇMİŞİ' : 'CUSTOMER SPECIAL REPORT & QUOTATION SUMMARY'}
                     </h1>
                     <p className="text-slate-600 text-xs font-semibold mt-0.5">
-                      Vizyon Pergola Suite • {new Date().toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                      Alumetric Engineering Suite • {new Date().toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US')}
                     </p>
                   </div>
                 </div>
@@ -1785,7 +1785,7 @@ const Dashboard: React.FC<DashboardProps> = ({
       )}
       
       <div className="border-t border-white/5 py-8 mt-12 text-center text-sm text-slate-600">
-          <p>&copy; {new Date().getFullYear()} Vizyon Pergola Suite.</p>
+          <p>&copy; {new Date().getFullYear()} Alumetric Engineering Suite.</p>
       </div>
 
       <style>{`
