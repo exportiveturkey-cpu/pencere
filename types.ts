@@ -294,6 +294,19 @@ export interface CatalogProfileItem {
   nameEn: string;
 }
 
+export type TrapezoidInputMethod = 'sides-diagonal' | 'steep-sides';
+
+export interface TrapezoidSpec {
+  inputMethod: TrapezoidInputMethod;
+  rearWidth: number;     // A-B (rear / wall width in mm)
+  frontWidth: number;    // D-C (front / garden edge length in mm)
+  leftDepth: number;     // A-D (left side length in mm)
+  rightDepth: number;    // B-C (right side length in mm)
+  diagonalAC?: number;   // A-C (diagonal from rear-left to front-right in mm)
+  frontShiftMm?: number; // optional lateral shift of front edge in 'steep-sides' mode
+  bayCount?: number;     // number of rafter/glass bays (panels across width)
+}
+
 export interface ShadingItem {
   id: string;
   productType: string;
@@ -304,6 +317,8 @@ export interface ShadingItem {
   depth?: number;      // in mm (projection depth for structures)
   frontHeight?: number; // in mm
   backHeight?: number;  // in mm
+  geometryMode?: 'rectangle' | 'trapezoid';
+  trapezoidSpec?: TrapezoidSpec;
   quantity: number;
   unitPrice: number;    // set directly or based on m²
   color: string;

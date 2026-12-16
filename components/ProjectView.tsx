@@ -1,12 +1,15 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { Project, Unit, ProfileSystem, Language, Accessory, WindowNode, MachineConfig, Customer, ShadingItem, isDoorUnit, ProfileBarConfig } from '../types';
+import { Project, Unit, ProfileSystem, Language, Accessory, WindowNode, MachineConfig, Customer, ShadingItem, TrapezoidInputMethod, TrapezoidSpec, isDoorUnit, ProfileBarConfig } from '../types';
 import { ArrowLeft, Edit2, Plus, Trash2, Printer, Sparkles, FileText, Loader2, Save, Layers, Wrench, Cpu, Download, Box, BoxSelect, LayoutGrid, Scissors, Droplets, AlertCircle, Globe, Image as ImageIcon, ScanSearch, Ruler, Maximize2, FileCheck, DollarSign, Package, ChevronDown, Sun, Moon, Share2, ClipboardCheck, Sliders, Eye, Upload, Trash, Wand2, Brain, Palette, MessageSquare, Move, ExternalLink, CheckCircle2, PlusCircle, RefreshCw, Copy, X } from 'lucide-react';
 import { t } from '../translations';
 import Visualizer, { getViewBoxWithDimensions } from './Visualizer';
 import OptimizationReport from './OptimizationReport';
 import CuttingList from './CuttingList';
-import { ShadingBOMAndOpt, calculateShadingItemPrice, DEFAULT_CONFIG } from './ShadingBOMAndOpt';
+import { ShadingBOMAndOpt, calculateShadingItemPrice, DEFAULT_CONFIG, DEFAULT_PROFILE_WEIGHTS } from './ShadingBOMAndOpt';
+import { solveTrapezoidGeometry } from '../services/trapezoidGeometry';
+import { TrapezoidPlanSVG } from './TrapezoidPlanSVG';
+import { TrapezoidInputPanel } from './TrapezoidInputPanel';
 import { GLASS_TYPES, COLOR_GROUPS, PROFILE_SYSTEMS } from '../constants';
 import { analyzeDrawing, generateSalesPitch, analyzeShadingImage, ShadingAnalysisResult } from '../services/geminiService';
 import { generateCNCCSV } from '../services/cncService';
@@ -460,7 +463,13 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
       const saved = localStorage.getItem('alumetric_shading_config');
       if (saved) {
         try {
-          return { ...DEFAULT_CONFIG, ...JSON.parse(saved) };
+          const parsed = JSON.parse(saved);
+          return {
+            ...DEFAULT_CONFIG,
+            ...parsed,
+            materialCosts: { ...DEFAULT_CONFIG.materialCosts, ...(parsed.materialCosts || {}) },
+            profileWeights: { ...DEFAULT_PROFILE_WEIGHTS, ...(parsed.profileWeights || {}) },
+          };
         } catch (e) {
           return DEFAULT_CONFIG;
         }
@@ -1185,6 +1194,108 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   const [shadingFormColor, setShadingFormColor] = useState(() => lang === 'tr' ? 'RAL 7016 Antrasit Gri' : 'RAL 7016 Anthracite Grey');
   const [shadingFormNotes, setShadingFormNotes] = useState('');
 
+  // Trapezoid / Angled Winter Garden & Pergola States
+  const [shadingFormGeometryMode, setShadingFormGeometryMode] = useState<'rectangle' | 'trapezoid'>('rectangle');
+  const [shadingFormTrapMethod, setShadingFormTrapMethod] = useState<TrapezoidInputMethod>('sides-diagonal');
+  const [shadingFormRearWidth, setShadingFormRearWidth] = useState(4500);
+  const [shadingFormFrontWidth, setShadingFormFrontWidth] = useState(5100);
+  const [shadingFormLeftDepth, setShadingFormLeftDepth] = useState(3000);
+  const [shadingFormRightDepth, setShadingFormRightDepth] = useState(4200);
+  const [shadingFormDiagonalAC, setShadingFormDiagonalAC] = useState(6450);
+  const [shadingFormFrontShiftMm, setShadingFormFrontShiftMm] = useState(0);
+  const [shadingFormBayCount, setShadingFormBayCount] = useState(5);
+
+  const activeTrapezoidSpec: TrapezoidSpec = useMemo(() => ({
+    inputMethod: shadingFormTrapMethod,
+    rearWidth: shadingFormRearWidth,
+    frontWidth: shadingFormFrontWidth,
+    leftDepth: shadingFormLeftDepth,
+    rightDepth: shadingFormRightDepth,
+    diagonalAC: shadingFormDiagonalAC,
+    frontShiftMm: shadingFormFrontShiftMm,
+    bayCount: shadingFormBayCount,
+  }), [
+    shadingFormTrapMethod,
+    shadingFormRearWidth,
+    shadingFormFrontWidth,
+    shadingFormLeftDepth,
+    shadingFormRightDepth,
+    shadingFormDiagonalAC,
+    shadingFormFrontShiftMm,
+    shadingFormBayCount,
+  ]);
+
+  const computeShadingPreviewForProduct = useCallback((productTypeId: string) => {
+    const trapSol = shadingFormGeometryMode === 'trapezoid'
+      ? solveTrapezoidGeometry(activeTrapezoidSpec, productTypeId)
+      : null;
+    const effWidth = trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : shadingFormWidth;
+    const effDepth = trapSol && trapSol.isValid
+      ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC)
+      : shadingFormDepth;
+    const previewItem: ShadingItem = {
+      id: 'preview',
+      productType: productTypeId,
+      name: shadingFormName || productTypeId,
+      width: effWidth,
+      height: shadingFormHeight,
+      depth: effDepth,
+      frontHeight: shadingFormFrontHeight,
+      backHeight: shadingFormBackHeight,
+      geometryMode: shadingFormGeometryMode,
+      trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? activeTrapezoidSpec : undefined,
+      quantity: 1,
+      unitPrice: shadingFormPrice,
+      color: shadingFormColor,
+    };
+    return calculateShadingItemPrice(previewItem, shadingConfig);
+  }, [
+    shadingFormGeometryMode,
+    activeTrapezoidSpec,
+    shadingFormWidth,
+    shadingFormDepth,
+    shadingFormHeight,
+    shadingFormFrontHeight,
+    shadingFormBackHeight,
+    shadingFormName,
+    shadingFormPrice,
+    shadingFormColor,
+    shadingConfig,
+  ]);
+
+  const loadShadingItemIntoForm = useCallback((item: ShadingItem) => {
+    setEditingShadingItem(item);
+    setShadingFormProduct(item.productType);
+    setShadingFormName(item.name);
+    setShadingFormWidth(item.width);
+    setShadingFormHeight(item.height);
+    setShadingFormDepth(item.depth || 3000);
+    setShadingFormFrontHeight(item.frontHeight || item.height || 2500);
+    setShadingFormBackHeight(item.backHeight || item.height || 2500);
+    setShadingFormQty(item.quantity || 1);
+    setShadingFormPrice(item.unitPrice || 4500);
+    setShadingFormColor(item.color || 'RAL 7016 Antrasit Gri');
+    setShadingFormNotes(item.notes || '');
+    setShadingFormImageUrl(item.imageUrl || '');
+    setShadingFormPlanSectionUrl(item.planSectionUrl || '');
+    setShadingFormCrossSectionUrl(item.crossSectionUrl || '');
+    setShadingFormPlanSectionProfileCode(item.planSectionProfileCode || '');
+    setShadingFormCrossSectionProfileCode(item.crossSectionProfileCode || '');
+    if (item.geometryMode === 'trapezoid' && item.trapezoidSpec) {
+      setShadingFormGeometryMode('trapezoid');
+      setShadingFormTrapMethod(item.trapezoidSpec.inputMethod || 'sides-diagonal');
+      setShadingFormRearWidth(item.trapezoidSpec.rearWidth || item.width || 4500);
+      setShadingFormFrontWidth(item.trapezoidSpec.frontWidth || item.width || 4500);
+      setShadingFormLeftDepth(item.trapezoidSpec.leftDepth || item.depth || 3000);
+      setShadingFormRightDepth(item.trapezoidSpec.rightDepth || item.depth || 3000);
+      setShadingFormDiagonalAC(item.trapezoidSpec.diagonalAC || 6000);
+      setShadingFormFrontShiftMm(item.trapezoidSpec.frontShiftMm || 0);
+      setShadingFormBayCount(item.trapezoidSpec.bayCount || 5);
+    } else {
+      setShadingFormGeometryMode('rectangle');
+    }
+  }, []);
+
   // Sync form defaults when active language changes
   useEffect(() => {
     const found = productTypes.find(t => t.id === shadingFormProduct);
@@ -1392,17 +1503,44 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   };
 
   const handleSaveShadingItem = () => {
+    let effWidth = shadingFormWidth;
+    let effDepth = shadingFormDepth;
+    let effSpec: TrapezoidSpec | undefined;
+
+    if (shadingFormGeometryMode === 'trapezoid') {
+      const sol = solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct);
+      if (!sol.isValid) {
+        showToast(
+          (lang === 'tr' ? sol.validationErrorTr : sol.validationErrorEn) ||
+            (lang === 'tr' ? 'Geçersiz yamuk ölçüsü.' : 'Invalid trapezoid geometry.'),
+          'error'
+        );
+        return;
+      }
+      effWidth = sol.edgesMm.rearAB;
+      effDepth = Math.max(sol.edgesMm.leftDA, sol.edgesMm.rightBC);
+      effSpec = { ...activeTrapezoidSpec };
+    } else if (shadingFormWidth <= 0 || shadingFormHeight <= 0 || shadingFormQty < 1) {
+      showToast(
+        lang === 'tr' ? 'Lütfen geçerli genişlik, yükseklik ve adet girin.' : 'Please enter valid width, height, and quantity.',
+        'error'
+      );
+      return;
+    }
+
     if (editingShadingItem) {
       const updated: ShadingItem = {
         ...editingShadingItem,
         productType: shadingFormProduct,
         name: shadingFormName,
-        width: shadingFormWidth,
+        width: effWidth,
         height: shadingFormHeight,
-        depth: shadingFormDepth,
+        depth: effDepth,
         frontHeight: shadingFormFrontHeight,
         backHeight: shadingFormBackHeight,
-        quantity: shadingFormQty,
+        geometryMode: shadingFormGeometryMode,
+        trapezoidSpec: effSpec,
+        quantity: Math.max(1, shadingFormQty),
         unitPrice: shadingFormPrice,
         color: shadingFormColor,
         notes: shadingFormNotes,
@@ -1419,12 +1557,14 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
         id: newId,
         productType: shadingFormProduct,
         name: shadingFormName,
-        width: shadingFormWidth,
+        width: effWidth,
         height: shadingFormHeight,
-        depth: shadingFormDepth,
+        depth: effDepth,
         frontHeight: shadingFormFrontHeight,
         backHeight: shadingFormBackHeight,
-        quantity: shadingFormQty,
+        geometryMode: shadingFormGeometryMode,
+        trapezoidSpec: effSpec,
+        quantity: Math.max(1, shadingFormQty),
         unitPrice: shadingFormPrice,
         color: shadingFormColor,
         notes: shadingFormNotes,
@@ -3405,39 +3545,36 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
 
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 print:grid-cols-2 print:gap-4">
                                 {project.shadingItems.map((item, index) => {
+                                    const trapSol = item.geometryMode === 'trapezoid' && item.trapezoidSpec
+                                      ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
+                                      : null;
                                     return (
                                         <div key={item.id} className="bg-slate-800 border border-slate-700 rounded-[1.5rem] overflow-hidden group hover:border-indigo-500/50 transition-all flex flex-col shadow-sm relative avoid-break print:bg-white print:border-slate-200">
                                             <div className="flex flex-col h-full">
                                                 <div className="aspect-[4/3] bg-slate-900 relative flex items-center justify-center p-4 border-b border-slate-700 overflow-hidden print:bg-white print:border-slate-200">
                                                     <div className="w-full h-full flex items-center justify-center">
-                                                        <svg 
-                                                            viewBox="0 0 200 150" 
-                                                            className="w-full h-full max-h-full max-w-full"
-                                                            preserveAspectRatio="xMidYMid meet"
-                                                        >
-                                                            {renderRealisticShadingSVG(item)}
-                                                        </svg>
+                                                        {!item.imageUrl && trapSol && trapSol.isValid && item.trapezoidSpec ? (
+                                                            <TrapezoidPlanSVG
+                                                              spec={item.trapezoidSpec}
+                                                              productType={item.productType}
+                                                              lang={lang}
+                                                              theme="dark"
+                                                              compact
+                                                            />
+                                                        ) : (
+                                                            <svg 
+                                                                viewBox="0 0 200 150" 
+                                                                className="w-full h-full max-h-full max-w-full"
+                                                                preserveAspectRatio="xMidYMid meet"
+                                                            >
+                                                                {renderRealisticShadingSVG(item)}
+                                                            </svg>
+                                                        )}
                                                     </div>
                                                     <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 backdrop-blur-[2px] print:hidden">
                                                         <button 
                                                             onClick={() => {
-                                                                setEditingShadingItem(item);
-                                                                setShadingFormProduct(item.productType);
-                                                                setShadingFormName(item.name);
-                                                                setShadingFormWidth(item.width);
-                                                                setShadingFormHeight(item.height);
-                                                                setShadingFormDepth(item.depth || 3000);
-                                                                setShadingFormFrontHeight(item.frontHeight || item.height || 2500);
-                                                                setShadingFormBackHeight(item.backHeight || item.height || 2500);
-                                                                setShadingFormQty(item.quantity || 1);
-                                                                setShadingFormPrice(item.unitPrice || 4500);
-                                                                setShadingFormColor(item.color || 'RAL 7016 Antrasit Gri');
-                                                                setShadingFormNotes(item.notes || '');
-                                                                setShadingFormImageUrl(item.imageUrl || '');
-                                                                setShadingFormPlanSectionUrl(item.planSectionUrl || '');
-                                                                setShadingFormCrossSectionUrl(item.crossSectionUrl || '');
-                                                                setShadingFormPlanSectionProfileCode(item.planSectionProfileCode || '');
-                                                                setShadingFormCrossSectionProfileCode(item.crossSectionProfileCode || '');
+                                                                loadShadingItemIntoForm(item);
                                                                 setShowAddShadingModal(true);
                                                             }} 
                                                             className="p-3 bg-blue-500 rounded-xl text-white hover:scale-110 transition-transform shadow-lg shadow-blue-500/20" 
@@ -3465,30 +3602,56 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                 <span className="text-[9px] bg-slate-950 text-slate-400 px-1.5 py-0.5 rounded border border-white/5 font-mono font-bold uppercase tracking-tight print:text-slate-500 print:bg-slate-50 print:border-slate-200">
                                                                     {item.quantity || 1} {lang === 'tr' ? 'ADET' : 'QTY'}
                                                                 </span>
+                                                                {trapSol && trapSol.isValid && (
+                                                                    <span className="text-[9px] bg-sky-500/10 text-sky-400 px-1.5 py-0.5 rounded border border-sky-500/20 font-mono font-bold uppercase tracking-tight print:text-sky-700 print:bg-sky-50 print:border-sky-200">
+                                                                        {lang === 'tr' ? 'YAMUK / AÇILI' : 'TRAPEZOID'}
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         </div>
                                                         <span className="text-emerald-400 font-mono font-bold text-sm print:text-emerald-700 shrink-0">
                                                             {currencySymbol}{(item.unitPrice * (item.quantity || 1)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </span>
                                                     </div>
-                                                    <div className="grid grid-cols-4 gap-1.5">
-                                                        <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
-                                                            <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{t(lang, 'width') || 'En'}</label>
-                                                            <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.width} mm</div>
+                                                    {trapSol && trapSol.isValid ? (
+                                                        <div className="grid grid-cols-2 gap-1.5 font-mono tabular-nums">
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Arka / Ön' : 'Rear / Front'}</label>
+                                                                <div className="text-white font-bold text-[11px] print:text-black">{trapSol.edgesMm.rearAB} / {trapSol.edgesMm.frontCD} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Sol / Sağ' : 'Left / Right'}</label>
+                                                                <div className="text-white font-bold text-[11px] print:text-black">{trapSol.edgesMm.leftDA} / {trapSol.edgesMm.rightBC} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Köşegen / Net m²' : 'Diag / Net m²'}</label>
+                                                                <div className="text-sky-400 font-bold text-[11px] print:text-sky-700">{trapSol.edgesMm.diagonalAC} mm · {trapSol.netAreaSqm.toFixed(2)} m²</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Köşe Açıları' : 'Corner Angles'}</label>
+                                                                <div className="text-white font-bold text-[10px] print:text-black">{trapSol.anglesDeg.A}°·{trapSol.anglesDeg.B}°·{trapSol.anglesDeg.C}°·{trapSol.anglesDeg.D}°</div>
+                                                            </div>
                                                         </div>
-                                                        <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
-                                                            <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Açılım' : 'Projection'}</label>
-                                                            <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.depth || 0} mm</div>
+                                                    ) : (
+                                                        <div className="grid grid-cols-4 gap-1.5">
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{t(lang, 'width') || 'En'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.width} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Açılım' : 'Projection'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.depth || 0} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Ön Yük.' : 'Fr. Height'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.frontHeight || item.height || 0} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Arka Yük.' : 'Bk. Height'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.backHeight || item.height || 0} mm</div>
+                                                            </div>
                                                         </div>
-                                                        <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
-                                                            <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Ön Yük.' : 'Fr. Height'}</label>
-                                                            <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.frontHeight || item.height || 0} mm</div>
-                                                        </div>
-                                                        <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
-                                                            <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Arka Yük.' : 'Bk. Height'}</label>
-                                                            <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.backHeight || item.height || 0} mm</div>
-                                                        </div>
-                                                    </div>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>
@@ -3994,6 +4157,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
 
                                         const priceDetails = calculateShadingItemPrice(item, shadingConfig);
                                         const scaleFactor = priceDetails.totalCost > 0 ? (item.unitPrice / priceDetails.totalCost) : 1;
+                                        const trapSol = item.geometryMode === 'trapezoid' && item.trapezoidSpec
+                                          ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
+                                          : null;
 
                                         return (
                                             <tr key={item.id} className="border-b border-slate-100 group print:break-inside-avoid">
@@ -4006,6 +4172,14 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                              <div className="w-56 h-56 print:w-[230px] print:h-[230px] quote-elevation-box bg-white rounded-xl border border-slate-200 p-2 print:p-1.5 flex items-center justify-center shrink-0 relative overflow-hidden shadow-sm" style={{ minWidth: '220px', minHeight: '220px' }}>
                                                                  {item.imageUrl ? (
                                                                      <img src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" referrerPolicy="no-referrer" />
+                                                                 ) : trapSol && trapSol.isValid && item.trapezoidSpec ? (
+                                                                     <TrapezoidPlanSVG
+                                                                         spec={item.trapezoidSpec}
+                                                                         productType={item.productType}
+                                                                         lang={lang}
+                                                                         theme="light"
+                                                                         compact={false}
+                                                                     />
                                                                  ) : (
                                                                      <svg 
                                                                          viewBox="0 0 200 150" 
@@ -4038,13 +4212,17 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
 
                                                         {/* Plan Kesit (Plan Section) under the main image */}
                                                         <div className="w-full max-w-[290px] print:max-w-[280px] h-12 print:h-12 quote-plankesit-box bg-white rounded-xl border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden relative shadow-sm" style={{ height: '48px', maxHeight: '48px' }}>
-                                                             {item.planSectionUrl ? (
-                                                                 <img src={item.planSectionUrl} alt="Plan Kesit" className="max-w-full max-h-full object-contain m-auto" style={{ maxHeight: '42px', maxWidth: '270px', objectFit: 'contain' }} referrerPolicy="no-referrer" />
-                                                             ) : (
-                                                                 <div className="text-[8px] font-bold text-slate-400 uppercase tracking-wider text-center">
-                                                                     {lang === 'tr' ? 'PLAN KESİTİ' : 'PLAN SECTION'}
-                                                                 </div>
-                                                             )}
+                                                            {item.planSectionUrl ? (
+                                                                <img src={item.planSectionUrl} alt="Plan Kesit" className="max-w-full max-h-full object-contain m-auto" style={{ maxHeight: '42px', maxWidth: '270px', objectFit: 'contain' }} referrerPolicy="no-referrer" />
+                                                            ) : (
+                                                                <div className="text-[8px] font-bold text-slate-400 uppercase tracking-wider text-center">
+                                                                    {trapSol && trapSol.isValid
+                                                                      ? (lang === 'tr'
+                                                                          ? `YAMUK PLAN · A:${trapSol.anglesDeg.A}° B:${trapSol.anglesDeg.B}° C:${trapSol.anglesDeg.C}° D:${trapSol.anglesDeg.D}°`
+                                                                          : `TRAPEZOID PLAN · A:${trapSol.anglesDeg.A}° B:${trapSol.anglesDeg.B}° C:${trapSol.anglesDeg.C}° D:${trapSol.anglesDeg.D}°`)
+                                                                      : (lang === 'tr' ? 'PLAN KESİTİ' : 'PLAN SECTION')}
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </td>
@@ -4059,16 +4237,38 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         {item.productType === 'glass-balcony' && (lang === 'tr' ? 'Eşiksiz Cam Balkon Kapatma' : 'Folding Glass Balcony Glazing')}
                                                         {item.productType === 'retractable-glass' && (lang === 'tr' ? 'Hareketli Motorlu Cam Tavan Entegrasyonu' : 'Retractable Motorized Glass Roof')}
                                                         {!['bioclimatic-pergola', 'rolling-roof', 'zip-blind', 'awning', 'guillotine', 'glass-balcony', 'retractable-glass'].includes(item.productType) && (lang === 'tr' ? 'Özel 3D Gölgelendirme Sistemi' : 'Custom 3D Shading System')}
+                                                        {trapSol && trapSol.isValid ? (lang === 'tr' ? ' · YAMUK / AÇILI GEOMETRİ' : ' · TRAPEZOID GEOMETRY') : ''}
                                                     </div>
-                                                    <div className="space-y-1 mb-4">
-                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{t(lang, 'width') || 'Genişlik'}:</span> <span className="font-bold text-slate-900 font-mono">{item.width} mm</span></div>
-                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{lang === 'tr' ? 'Açılım:' : 'Projection Depth:'}</span> <span className="font-bold text-slate-900 font-mono">{item.depth || 0} mm</span></div>
-                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{lang === 'tr' ? 'Ön Yükseklik:' : 'Front Height:'}</span> <span className="font-bold text-slate-900 font-mono">{item.frontHeight || item.height} mm</span></div>
-                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{lang === 'tr' ? 'Arka Yükseklik:' : 'Back Height:'}</span> <span className="font-bold text-slate-900 font-mono">{item.backHeight || item.height} mm</span></div>
-                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{t(lang, 'area')}:</span> <span className="font-bold text-slate-900 font-mono">{((item.width * (item.depth && item.depth > 0 ? item.depth : item.height)) / 1000000).toFixed(2)} m²</span></div>
-                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{lang === 'tr' ? 'RAL Profil Boya Rengi:' : 'RAL Powder Coating Color:'}</span> <span className="font-bold text-slate-900">{item.color}</span></div>
-                                                        {item.notes && <div className="text-xs text-slate-500 mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/50 max-w-sm italic">"{item.notes}"</div>}
-                                                    </div>
+                                                    {trapSol && trapSol.isValid ? (
+                                                        <div className="space-y-1 mb-4 font-sans">
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Arka / Ön Genişlik:' : 'Rear / Front Width:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{trapSol.edgesMm.rearAB} / {trapSol.edgesMm.frontCD} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Sol / Sağ Derinlik:' : 'Left / Right Depth:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{trapSol.edgesMm.leftDA} / {trapSol.edgesMm.rightBC} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Köşegen (A-C):' : 'Diagonal (A-C):'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{trapSol.edgesMm.diagonalAC} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Köşe Açıları:' : 'Corner Angles:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{trapSol.anglesDeg.A}° / {trapSol.anglesDeg.B}° / {trapSol.anglesDeg.C}° / {trapSol.anglesDeg.D}°</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Net Çatı Alanı:' : 'Net Roof Area:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{trapSol.netAreaSqm.toFixed(2)} m²</span></div>
+                                                            {item.productType !== 'bioclimatic-pergola' && item.productType !== 'rolling-roof' ? (
+                                                                <>
+                                                                    <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Ham Cam Zarfı:' : 'Raw Glass Sheet:'}</span> <span className="font-bold text-amber-700 font-mono tabular-nums">{trapSol.totalRawGlassSqm.toFixed(2)} m² (+%{trapSol.wasteRatioPct})</span></div>
+                                                                    <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium gap-2"><span>{lang === 'tr' ? 'Mertek Boyları:' : 'Rafters:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums text-right">{trapSol.allRaftersMm.join(' / ')} mm</span></div>
+                                                                </>
+                                                            ) : trapSol.hybridZone ? (
+                                                                <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Motorlu / Sabit:' : 'Motorized / Infill:'}</span> <span className="font-bold text-indigo-700 font-mono tabular-nums">{trapSol.hybridZone.motorizedRect.areaSqm.toFixed(2)} + {trapSol.hybridZone.infillAreaSqm.toFixed(2)} m²</span></div>
+                                                            ) : null}
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Ön / Arka Yükseklik:' : 'Front / Rear Height:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{item.frontHeight || item.height} / {item.backHeight || item.height} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'RAL Profil Boya Rengi:' : 'RAL Powder Coating Color:'}</span> <span className="font-bold text-slate-900">{item.color}</span></div>
+                                                            {item.notes && <div className="text-xs text-slate-500 mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/50 max-w-sm italic">"{item.notes}"</div>}
+                                                        </div>
+                                                    ) : (
+                                                        <div className="space-y-1 mb-4">
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{t(lang, 'width') || 'Genişlik'}:</span> <span className="font-bold text-slate-900 font-mono">{item.width} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{lang === 'tr' ? 'Açılım:' : 'Projection Depth:'}</span> <span className="font-bold text-slate-900 font-mono">{item.depth || 0} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{lang === 'tr' ? 'Ön Yükseklik:' : 'Front Height:'}</span> <span className="font-bold text-slate-900 font-mono">{item.frontHeight || item.height} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{lang === 'tr' ? 'Arka Yükseklik:' : 'Back Height:'}</span> <span className="font-bold text-slate-900 font-mono">{item.backHeight || item.height} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{t(lang, 'area')}:</span> <span className="font-bold text-slate-900 font-mono">{((item.width * (item.depth && item.depth > 0 ? item.depth : item.height)) / 1000000).toFixed(2)} m²</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{lang === 'tr' ? 'RAL Profil Boya Rengi:' : 'RAL Powder Coating Color:'}</span> <span className="font-bold text-slate-900">{item.color}</span></div>
+                                                            {item.notes && <div className="text-xs text-slate-500 mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/50 max-w-sm italic">"{item.notes}"</div>}
+                                                        </div>
+                                                    )}
 
                                                     {/* Shading Material Detail Breakdown with distributed markup */}
                                                     {priceDetails.materials && priceDetails.materials.length > 0 && (
@@ -4554,190 +4754,291 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-3 gap-2">
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Genişlik (mm)' : 'Width (mm)'}</label>
-                                        <input
-                                            type="number"
-                                            value={shadingFormWidth}
-                                            onChange={(e) => setShadingFormWidth(Number(e.target.value))}
-                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Yükseklik (mm)' : 'Height (mm)'}</label>
-                                        <input
-                                            type="number"
-                                            value={shadingFormHeight}
-                                            onChange={(e) => setShadingFormHeight(Number(e.target.value))}
-                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Derinlik (mm)' : 'Depth (mm)'}</label>
-                                        <input
-                                            type="number"
-                                            value={shadingFormDepth}
-                                            onChange={(e) => setShadingFormDepth(Number(e.target.value))}
-                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-3 gap-2">
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Adet' : 'Quantity'}</label>
-                                        <input
-                                            type="number"
-                                            value={shadingFormQty}
-                                            onChange={(e) => setShadingFormQty(Number(e.target.value))}
-                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
-                                        />
-                                    </div>
-                                    <div className="space-y-1 col-span-2">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Birim Fiyat' : 'Unit Price'}</label>
-                                        <div className="relative">
-                                            <input
-                                                type="number"
-                                                value={shadingFormPrice}
-                                                onChange={(e) => setShadingFormPrice(Number(e.target.value))}
-                                                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50 pr-8"
+                                {(() => {
+                                    const previewPrice = computeShadingPreviewForProduct(shadingFormProduct);
+                                    const isTrapValid = shadingFormGeometryMode !== 'trapezoid' || solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct).isValid;
+                                    const isRectValid = shadingFormGeometryMode !== 'rectangle' || (shadingFormWidth > 0 && shadingFormHeight > 0);
+                                    const isFormValid = isTrapValid && isRectValid && shadingFormQty >= 1;
+                                    return (
+                                        <>
+                                            <TrapezoidInputPanel
+                                                lang={lang}
+                                                productType={shadingFormProduct}
+                                                geometryMode={shadingFormGeometryMode}
+                                                onChangeGeometryMode={setShadingFormGeometryMode}
+                                                inputMethod={shadingFormTrapMethod}
+                                                onChangeInputMethod={setShadingFormTrapMethod}
+                                                rearWidth={shadingFormRearWidth}
+                                                onChangeRearWidth={setShadingFormRearWidth}
+                                                frontWidth={shadingFormFrontWidth}
+                                                onChangeFrontWidth={setShadingFormFrontWidth}
+                                                leftDepth={shadingFormLeftDepth}
+                                                onChangeLeftDepth={setShadingFormLeftDepth}
+                                                rightDepth={shadingFormRightDepth}
+                                                onChangeRightDepth={setShadingFormRightDepth}
+                                                diagonalAC={shadingFormDiagonalAC}
+                                                onChangeDiagonalAC={setShadingFormDiagonalAC}
+                                                frontShiftMm={shadingFormFrontShiftMm}
+                                                onChangeFrontShiftMm={setShadingFormFrontShiftMm}
+                                                bayCount={shadingFormBayCount}
+                                                onChangeBayCount={setShadingFormBayCount}
+                                                currencySymbol={currencySymbol}
+                                                computedBomCost={previewPrice.totalCost}
+                                                computedSuggestedPrice={previewPrice.finalPrice}
+                                                onApplyBomPrice={() => {
+                                                    setShadingFormPrice(previewPrice.finalPrice);
+                                                    showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                                                }}
                                             />
-                                            <span className="absolute right-3 top-2.5 text-xs text-slate-500 font-bold">{currencySymbol}</span>
-                                        </div>
-                                    </div>
-                                </div>
 
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Profil Rengi' : 'Profile Color'}</label>
-                                        <input
-                                            type="text"
-                                            value={shadingFormColor}
-                                            onChange={(e) => setShadingFormColor(e.target.value)}
-                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs outline-none focus:border-indigo-500/50"
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Özel Notlar' : 'Custom Notes'}</label>
-                                        <input
-                                            type="text"
-                                            value={shadingFormNotes}
-                                            onChange={(e) => setShadingFormNotes(e.target.value)}
-                                            placeholder={lang === 'tr' ? 'Motor, sensör, vb.' : 'Motor, sensor, etc.'}
-                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs outline-none focus:border-indigo-500/50"
-                                        />
-                                    </div>
-                                </div>
+                                            {shadingFormGeometryMode === 'rectangle' ? (
+                                                <div className="grid grid-cols-3 gap-2">
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Genişlik (mm)' : 'Width (mm)'}</label>
+                                                        <input
+                                                            type="number"
+                                                            min={300}
+                                                            value={shadingFormWidth}
+                                                            onChange={(e) => setShadingFormWidth(Number(e.target.value))}
+                                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Yükseklik (mm)' : 'Height (mm)'}</label>
+                                                        <input
+                                                            type="number"
+                                                            min={300}
+                                                            value={shadingFormHeight}
+                                                            onChange={(e) => {
+                                                                const val = Number(e.target.value);
+                                                                setShadingFormHeight(val);
+                                                                setShadingFormFrontHeight(val);
+                                                                setShadingFormBackHeight(val);
+                                                            }}
+                                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Derinlik (mm)' : 'Depth (mm)'}</label>
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            value={shadingFormDepth}
+                                                            onChange={(e) => setShadingFormDepth(Number(e.target.value))}
+                                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Ön Dikme Yükseklik (mm)' : 'Front Height (mm)'}</label>
+                                                        <input
+                                                            type="number"
+                                                            min={300}
+                                                            value={shadingFormFrontHeight}
+                                                            onChange={(e) => {
+                                                                const v = Number(e.target.value);
+                                                                setShadingFormFrontHeight(v);
+                                                                setShadingFormHeight(v);
+                                                            }}
+                                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Arka Duvar Yükseklik (mm)' : 'Back Height (mm)'}</label>
+                                                        <input
+                                                            type="number"
+                                                            min={300}
+                                                            value={shadingFormBackHeight}
+                                                            onChange={(e) => setShadingFormBackHeight(Number(e.target.value))}
+                                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            )}
 
-                                <div className="space-y-1">
-                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Ürün Görseli (URL veya Seçim)' : 'Product Image (URL or Selection)'}</label>
-                                    <input
-                                        type="text"
-                                        value={shadingFormImageUrl}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
-                                            setShadingFormImageUrl(val);
-                                            handleUpdateProductTypeImage(shadingFormProduct, val);
-                                        }}
-                                        placeholder={lang === 'tr' ? "Alumetric veya internet görsel linki yapıştırın..." : "Paste product image link..."}
-                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs outline-none focus:border-indigo-500/50 font-mono"
-                                    />
-                                    
-                                    <div className="flex flex-wrap gap-1.5 pt-1">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const url = 'https://images.unsplash.com/photo-1615874959474-d609969a20ed?w=600&auto=format&fit=crop';
-                                                setShadingFormImageUrl(url);
-                                                handleUpdateProductTypeImage(shadingFormProduct, url);
-                                            }}
-                                            className={`px-2 py-1 rounded text-[9px] font-bold border transition-all ${shadingFormImageUrl.includes('photo-1615874959474') ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'}`}
-                                        >
-                                            🏡 {lang === 'tr' ? 'Pergole' : 'Pergola'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const url = 'https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=600&auto=format&fit=crop';
-                                                setShadingFormImageUrl(url);
-                                                handleUpdateProductTypeImage(shadingFormProduct, url);
-                                            }}
-                                            className={`px-2 py-1 rounded text-[9px] font-bold border transition-all ${shadingFormImageUrl.includes('photo-1505691938895') ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'}`}
-                                        >
-                                            ⛅ {lang === 'tr' ? 'Zip Perde' : 'Zip'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const url = 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop';
-                                                setShadingFormImageUrl(url);
-                                                handleUpdateProductTypeImage(shadingFormProduct, url);
-                                            }}
-                                            className={`px-2 py-1 rounded text-[9px] font-bold border transition-all ${shadingFormImageUrl.includes('photo-1600585154340') ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'}`}
-                                        >
-                                            🪟 {lang === 'tr' ? 'Cam Balkon' : 'Glass'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const url = 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=600&auto=format&fit=crop';
-                                                setShadingFormImageUrl(url);
-                                                handleUpdateProductTypeImage(shadingFormProduct, url);
-                                            }}
-                                            className={`px-2 py-1 rounded text-[9px] font-bold border transition-all ${shadingFormImageUrl.includes('photo-1513694203232') ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'}`}
-                                        >
-                                            ⛱️ {lang === 'tr' ? 'Tente' : 'Awning'}
-                                        </button>
-                                        {shadingFormImageUrl && (
+                                            <div className="grid grid-cols-3 gap-2">
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Adet' : 'Quantity'}</label>
+                                                    <input
+                                                        type="number"
+                                                        min={1}
+                                                        value={shadingFormQty}
+                                                        onChange={(e) => setShadingFormQty(Math.max(1, Number(e.target.value) || 1))}
+                                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1 col-span-2">
+                                                    <div className="flex items-center justify-between">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Birim Fiyat' : 'Unit Price'}</label>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setShadingFormPrice(previewPrice.finalPrice);
+                                                                showToast(lang === 'tr' ? 'BOM maliyetinden hesaplandı.' : 'Calculated from BOM cost.', 'info');
+                                                            }}
+                                                            className="text-[10px] font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+                                                        >
+                                                            {lang === 'tr' ? `BOM: ${currencySymbol}${previewPrice.finalPrice.toLocaleString()}` : `BOM: ${currencySymbol}${previewPrice.finalPrice.toLocaleString()}`}
+                                                        </button>
+                                                    </div>
+                                                    <div className="relative">
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            value={shadingFormPrice}
+                                                            onChange={(e) => setShadingFormPrice(Number(e.target.value))}
+                                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50 pr-8"
+                                                        />
+                                                        <span className="absolute right-3 top-2.5 text-xs text-slate-500 font-bold">{currencySymbol}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Profil Rengi' : 'Profile Color'}</label>
+                                                    <input
+                                                        type="text"
+                                                        value={shadingFormColor}
+                                                        onChange={(e) => setShadingFormColor(e.target.value)}
+                                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs outline-none focus:border-indigo-500/50"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Özel Notlar' : 'Custom Notes'}</label>
+                                                    <input
+                                                        type="text"
+                                                        value={shadingFormNotes}
+                                                        onChange={(e) => setShadingFormNotes(e.target.value)}
+                                                        placeholder={lang === 'tr' ? 'Motor, sensör, vb.' : 'Motor, sensor, etc.'}
+                                                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs outline-none focus:border-indigo-500/50"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Ürün Görseli (URL veya Seçim)' : 'Product Image (URL or Selection)'}</label>
+                                                <input
+                                                    type="text"
+                                                    value={shadingFormImageUrl}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        setShadingFormImageUrl(val);
+                                                        handleUpdateProductTypeImage(shadingFormProduct, val);
+                                                    }}
+                                                    placeholder={lang === 'tr' ? "Alumetric veya internet görsel linki yapıştırın..." : "Paste product image link..."}
+                                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs outline-none focus:border-indigo-500/50 font-mono"
+                                                />
+                                                
+                                                <div className="flex flex-wrap gap-1.5 pt-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const url = 'https://images.unsplash.com/photo-1615874959474-d609969a20ed?w=600&auto=format&fit=crop';
+                                                            setShadingFormImageUrl(url);
+                                                            handleUpdateProductTypeImage(shadingFormProduct, url);
+                                                        }}
+                                                        className={`px-2 py-1 rounded text-[9px] font-bold border transition-all ${shadingFormImageUrl.includes('photo-1615874959474') ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'}`}
+                                                    >
+                                                        🏡 {lang === 'tr' ? 'Pergole' : 'Pergola'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const url = 'https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=600&auto=format&fit=crop';
+                                                            setShadingFormImageUrl(url);
+                                                            handleUpdateProductTypeImage(shadingFormProduct, url);
+                                                        }}
+                                                        className={`px-2 py-1 rounded text-[9px] font-bold border transition-all ${shadingFormImageUrl.includes('photo-1505691938895') ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'}`}
+                                                    >
+                                                        ⛅ {lang === 'tr' ? 'Zip Perde' : 'Zip'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const url = 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop';
+                                                            setShadingFormImageUrl(url);
+                                                            handleUpdateProductTypeImage(shadingFormProduct, url);
+                                                        }}
+                                                        className={`px-2 py-1 rounded text-[9px] font-bold border transition-all ${shadingFormImageUrl.includes('photo-1600585154340') ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'}`}
+                                                    >
+                                                        🪟 {lang === 'tr' ? 'Cam Balkon' : 'Glass'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const url = 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=600&auto=format&fit=crop';
+                                                            setShadingFormImageUrl(url);
+                                                            handleUpdateProductTypeImage(shadingFormProduct, url);
+                                                        }}
+                                                        className={`px-2 py-1 rounded text-[9px] font-bold border transition-all ${shadingFormImageUrl.includes('photo-1513694203232') ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'}`}
+                                                    >
+                                                        ⛱️ {lang === 'tr' ? 'Tente' : 'Awning'}
+                                                    </button>
+                                                    {shadingFormImageUrl && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setShadingFormImageUrl('');
+                                                                handleUpdateProductTypeImage(shadingFormProduct, '');
+                                                            }}
+                                                            className="px-2 py-1 rounded text-[9px] font-bold border bg-red-950/20 border-red-900/30 text-red-400 hover:bg-red-900/40 transition-all"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+
                                             <button
                                                 type="button"
+                                                disabled={!isFormValid}
                                                 onClick={() => {
-                                                    setShadingFormImageUrl('');
-                                                    handleUpdateProductTypeImage(shadingFormProduct, '');
+                                                    const trapSol = shadingFormGeometryMode === 'trapezoid'
+                                                      ? solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct)
+                                                      : null;
+                                                    if (shadingFormGeometryMode === 'trapezoid' && (!trapSol || !trapSol.isValid)) {
+                                                      showToast(lang === 'tr' ? 'Geçerli bir yamuk geometrisi girin.' : 'Enter valid trapezoid geometry.', 'error');
+                                                      return;
+                                                    }
+                                                    const newItem: ShadingItem = {
+                                                        id: `sv-manual-${Date.now()}`,
+                                                        productType: shadingFormProduct,
+                                                        name: shadingFormName || (lang === 'tr' ? 'Gölgelendirme Pozu' : 'Shading Item'),
+                                                        width: trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : shadingFormWidth,
+                                                        height: shadingFormHeight,
+                                                        depth: trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : shadingFormDepth,
+                                                        frontHeight: shadingFormFrontHeight,
+                                                        backHeight: shadingFormBackHeight,
+                                                        geometryMode: shadingFormGeometryMode,
+                                                        trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? { ...activeTrapezoidSpec } : undefined,
+                                                        quantity: Math.max(1, shadingFormQty),
+                                                        unitPrice: shadingFormPrice,
+                                                        color: shadingFormColor,
+                                                        notes: shadingFormNotes || (lang === 'tr' ? 'Manüel olarak eklendi.' : 'Manually entered.'),
+                                                        imageUrl: shadingFormImageUrl,
+                                                        planSectionUrl: shadingFormPlanSectionUrl,
+                                                        crossSectionUrl: shadingFormCrossSectionUrl,
+                                                        planSectionProfileCode: shadingFormPlanSectionProfileCode,
+                                                        crossSectionProfileCode: shadingFormCrossSectionProfileCode,
+                                                        overlayX: 50,
+                                                        overlayY: 50,
+                                                        overlayScale: 100,
+                                                        overlayRotate: 0
+                                                    };
+                                                    handleAddShadingItem(newItem);
+                                                    showToast(lang === 'tr' ? 'Poz teklife eklendi!' : 'Position added to quote!', 'success');
                                                 }}
-                                                className="px-2 py-1 rounded text-[9px] font-bold border bg-red-950/20 border-red-900/30 text-red-400 hover:bg-red-900/40 transition-all"
+                                                className="w-full py-3 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2"
                                             >
-                                                ✕
+                                                <Plus size={14} strokeWidth={3} />
+                                                <span>{lang === 'tr' ? 'POZU TEKLİFE EKLE' : 'ADD POSITION TO QUOTE'}</span>
                                             </button>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        const newItem: ShadingItem = {
-                                            id: `sv-manual-${Date.now()}`,
-                                            productType: shadingFormProduct,
-                                            name: shadingFormName || (lang === 'tr' ? 'Gölgelendirme Pozu' : 'Shading Item'),
-                                            width: shadingFormWidth,
-                                            height: shadingFormHeight,
-                                            depth: shadingFormDepth,
-                                            frontHeight: shadingFormFrontHeight,
-                                            backHeight: shadingFormBackHeight,
-                                            quantity: shadingFormQty,
-                                            unitPrice: shadingFormPrice,
-                                            color: shadingFormColor,
-                                            notes: shadingFormNotes || (lang === 'tr' ? 'Manüel olarak eklendi.' : 'Manually entered.'),
-                                            imageUrl: shadingFormImageUrl,
-                                            planSectionUrl: shadingFormPlanSectionUrl,
-                                            crossSectionUrl: shadingFormCrossSectionUrl,
-                                            planSectionProfileCode: shadingFormPlanSectionProfileCode,
-                                            crossSectionProfileCode: shadingFormCrossSectionProfileCode,
-                                            overlayX: 50,
-                                            overlayY: 50,
-                                            overlayScale: 100,
-                                            overlayRotate: 0
-                                        };
-                                        handleAddShadingItem(newItem);
-                                        showToast(lang === 'tr' ? 'Poz teklife eklendi!' : 'Position added to quote!', 'success');
-                                    }}
-                                    className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2"
-                                >
-                                    <Plus size={14} strokeWidth={3} />
-                                    <span>{lang === 'tr' ? 'POZU TEKLİFE EKLE' : 'ADD POSITION TO QUOTE'}</span>
-                                </button>
+                                        </>
+                                    );
+                                })()}
                             </div>
 
                             {/* Card 3: Currently Added Shading Items */}
@@ -4758,19 +5059,43 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                     </p>
                                 ) : (
                                     <div className="space-y-3 max-h-[250px] overflow-y-auto pr-1">
-                                        {(project.shadingItems || []).map((item) => (
+                                        {(project.shadingItems || []).map((item) => {
+                                            const itemTrap = item.geometryMode === 'trapezoid' && item.trapezoidSpec
+                                              ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
+                                              : null;
+                                            return (
                                             <div key={item.id} className="p-3 bg-slate-950 rounded-2xl border border-white/5 hover:border-slate-800 transition-all flex justify-between items-center gap-3">
                                                 <div className="min-w-0">
-                                                    <p className="text-xs font-bold text-slate-200 truncate">{item.name}</p>
-                                                    <p className="text-[10px] text-slate-500 mt-0.5 font-mono">
-                                                        {lang === 'tr' ? 'G:' : 'W:'}{item.width} {lang === 'tr' ? 'Aç:' : 'Proj:'}{item.depth || 0} {lang === 'tr' ? 'Ön Y:' : 'Fr H:'}{item.frontHeight || item.height} {lang === 'tr' ? 'Ark Y:' : 'Bk H:'}{item.backHeight || item.height} mm • {item.quantity} {lang === 'tr' ? 'Adet' : 'Qty'}
+                                                    <div className="flex items-center gap-2">
+                                                        <p className="text-xs font-bold text-slate-200 truncate">{item.name}</p>
+                                                        {itemTrap && itemTrap.isValid && (
+                                                            <span className="text-[9px] font-mono font-bold text-sky-400 uppercase shrink-0">
+                                                                {lang === 'tr' ? 'Yamuk' : 'Trap.'}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-[10px] text-slate-500 mt-0.5 font-mono tabular-nums">
+                                                        {itemTrap && itemTrap.isValid
+                                                          ? `${itemTrap.edgesMm.rearAB}/${itemTrap.edgesMm.frontCD} × ${itemTrap.edgesMm.leftDA}/${itemTrap.edgesMm.rightBC} mm · ${itemTrap.netAreaSqm.toFixed(2)} m² · ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                                                          : `${lang === 'tr' ? 'G:' : 'W:'}${item.width} ${lang === 'tr' ? 'Aç:' : 'Proj:'}${item.depth || 0} ${lang === 'tr' ? 'Ön Y:' : 'Fr H:'}${item.frontHeight || item.height} ${lang === 'tr' ? 'Ark Y:' : 'Bk H:'}${item.backHeight || item.height} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
                                                     </p>
                                                     <p className="text-[10px] text-indigo-400 font-semibold truncate mt-0.5">{item.color}</p>
                                                 </div>
-                                                <div className="flex items-center gap-3 shrink-0">
-                                                    <span className="text-emerald-400 font-mono font-bold text-xs">
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <span className="text-emerald-400 font-mono font-bold text-xs tabular-nums">
                                                         {currencySymbol}{(item.unitPrice * (item.quantity || 1)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                     </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            loadShadingItemIntoForm(item);
+                                                            setShowAddShadingModal(true);
+                                                        }}
+                                                        className="text-slate-500 hover:text-sky-400 p-1 rounded-lg hover:bg-sky-500/10 transition-all"
+                                                        title={t(lang, 'edit')}
+                                                    >
+                                                        <Edit2 size={13} />
+                                                    </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => {
@@ -4783,7 +5108,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     </button>
                                                 </div>
                                             </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>
@@ -5570,129 +5896,186 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 </div>
 
                                 {/* SECTION 4.8: QUICK PRICE & QUOTE COMPILING */}
-                                <div className="space-y-3 bg-slate-950 border border-slate-850 rounded-2xl p-4 my-2">
-                                    <div className="flex items-center gap-1.5 border-b border-white/5 pb-2">
-                                        <FileCheck size={13} className="text-emerald-400" />
-                                        <span className="text-[10px] font-black text-slate-200 uppercase tracking-widest font-mono">
-                                            {lang === 'tr' ? 'MANUEL ÖLÇÜ, ADET VE FİYATLANDIRMA' : 'MANUAL PRICING & QUOTATION'}
-                                        </span>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs">
-                                        <div className="space-y-1">
-                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Genişlik (mm)' : 'Width (mm)'}</label>
-                                            <input 
-                                                type="number" 
-                                                value={shadingFormWidth} 
-                                                onChange={(e) => setShadingFormWidth(parseInt(e.target.value) || 0)} 
-                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Genel Yükseklik (mm)' : 'General Height (mm)'}</label>
-                                            <input 
-                                                type="number" 
-                                                value={shadingFormHeight} 
-                                                onChange={(e) => {
-                                                    const val = parseInt(e.target.value) || 0;
-                                                    setShadingFormHeight(val);
-                                                    setShadingFormFrontHeight(val);
-                                                    setShadingFormBackHeight(val);
-                                                }} 
-                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Ön Yükseklik (mm)' : 'Front Height (mm)'}</label>
-                                            <input 
-                                                type="number" 
-                                                value={shadingFormFrontHeight} 
-                                                onChange={(e) => setShadingFormFrontHeight(parseInt(e.target.value) || 0)} 
-                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Arka Yükseklik (mm)' : 'Back Height (mm)'}</label>
-                                            <input 
-                                                type="number" 
-                                                value={shadingFormBackHeight} 
-                                                onChange={(e) => setShadingFormBackHeight(parseInt(e.target.value) || 0)} 
-                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Açılım (mm)' : 'Projection (mm)'}</label>
-                                            <input 
-                                                type="number" 
-                                                value={shadingFormDepth} 
-                                                onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)} 
-                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                                disabled={selectedShadingProduct === 'zip-blind' || selectedShadingProduct === 'glass-balcony' || selectedShadingProduct === 'guillotine'}
-                                            />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Adet' : 'Qty'}</label>
-                                            <input 
-                                                type="number" 
-                                                value={shadingFormQty} 
-                                                onChange={(e) => setShadingFormQty(parseInt(e.target.value) || 1)} 
-                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                            />
-                                        </div>
-                                        <div className="space-y-1 col-span-2">
-                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Birim Satış Fiyatı' : 'Unit Price'}</label>
-                                            <div className="relative">
-                                                <span className="absolute left-2.5 top-2 text-slate-500 font-bold">{currencySymbol}</span>
-                                                <input 
-                                                    type="number" 
-                                                    value={shadingFormPrice} 
-                                                    onChange={(e) => setShadingFormPrice(parseInt(e.target.value) || 0)} 
-                                                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 pl-7 text-white font-mono text-emerald-400 font-bold"
-                                                />
+                                {(() => {
+                                    const sidebarPreview = computeShadingPreviewForProduct(selectedShadingProduct);
+                                    const isTrapValid = shadingFormGeometryMode !== 'trapezoid' || solveTrapezoidGeometry(activeTrapezoidSpec, selectedShadingProduct).isValid;
+                                    const isRectValid = shadingFormGeometryMode !== 'rectangle' || (shadingFormWidth > 0 && shadingFormHeight > 0);
+                                    const canAddSidebar = isTrapValid && isRectValid && shadingFormQty >= 1;
+                                    return (
+                                        <div className="space-y-3 bg-slate-950 border border-slate-850 rounded-2xl p-4 my-2">
+                                            <div className="flex items-center gap-1.5 border-b border-white/5 pb-2">
+                                                <FileCheck size={13} className="text-emerald-400" />
+                                                <span className="text-[10px] font-black text-slate-200 uppercase tracking-widest font-mono">
+                                                    {lang === 'tr' ? 'MANUEL ÖLÇÜ, ADET VE FİYATLANDIRMA' : 'MANUAL PRICING & QUOTATION'}
+                                                </span>
                                             </div>
+                                            <TrapezoidInputPanel
+                                                lang={lang}
+                                                productType={selectedShadingProduct}
+                                                geometryMode={shadingFormGeometryMode}
+                                                onChangeGeometryMode={setShadingFormGeometryMode}
+                                                inputMethod={shadingFormTrapMethod}
+                                                onChangeInputMethod={setShadingFormTrapMethod}
+                                                rearWidth={shadingFormRearWidth}
+                                                onChangeRearWidth={setShadingFormRearWidth}
+                                                frontWidth={shadingFormFrontWidth}
+                                                onChangeFrontWidth={setShadingFormFrontWidth}
+                                                leftDepth={shadingFormLeftDepth}
+                                                onChangeLeftDepth={setShadingFormLeftDepth}
+                                                rightDepth={shadingFormRightDepth}
+                                                onChangeRightDepth={setShadingFormRightDepth}
+                                                diagonalAC={shadingFormDiagonalAC}
+                                                onChangeDiagonalAC={setShadingFormDiagonalAC}
+                                                frontShiftMm={shadingFormFrontShiftMm}
+                                                onChangeFrontShiftMm={setShadingFormFrontShiftMm}
+                                                bayCount={shadingFormBayCount}
+                                                onChangeBayCount={setShadingFormBayCount}
+                                                currencySymbol={currencySymbol}
+                                                computedBomCost={sidebarPreview.totalCost}
+                                                computedSuggestedPrice={sidebarPreview.finalPrice}
+                                                onApplyBomPrice={() => {
+                                                    setShadingFormPrice(sidebarPreview.finalPrice);
+                                                    showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Price updated from BOM cost.', 'info');
+                                                }}
+                                                compact
+                                            />
+                                            <div className="grid grid-cols-2 gap-2 text-xs">
+                                                {shadingFormGeometryMode === 'rectangle' && (
+                                                    <>
+                                                        <div className="space-y-1">
+                                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Genişlik (mm)' : 'Width (mm)'}</label>
+                                                            <input 
+                                                                type="number"
+                                                                min={300}
+                                                                value={shadingFormWidth} 
+                                                                onChange={(e) => setShadingFormWidth(parseInt(e.target.value) || 0)} 
+                                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                            />
+                                                        </div>
+                                                        <div className="space-y-1">
+                                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Genel Yükseklik (mm)' : 'General Height (mm)'}</label>
+                                                            <input 
+                                                                type="number"
+                                                                min={300}
+                                                                value={shadingFormHeight} 
+                                                                onChange={(e) => {
+                                                                    const val = parseInt(e.target.value) || 0;
+                                                                    setShadingFormHeight(val);
+                                                                    setShadingFormFrontHeight(val);
+                                                                    setShadingFormBackHeight(val);
+                                                                }} 
+                                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                            />
+                                                        </div>
+                                                    </>
+                                                )}
+                                                <div className="space-y-1">
+                                                    <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Ön Yükseklik (mm)' : 'Front Height (mm)'}</label>
+                                                    <input 
+                                                        type="number"
+                                                        min={300}
+                                                        value={shadingFormFrontHeight} 
+                                                        onChange={(e) => setShadingFormFrontHeight(parseInt(e.target.value) || 0)} 
+                                                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Arka Yükseklik (mm)' : 'Back Height (mm)'}</label>
+                                                    <input 
+                                                        type="number"
+                                                        min={300}
+                                                        value={shadingFormBackHeight} 
+                                                        onChange={(e) => setShadingFormBackHeight(parseInt(e.target.value) || 0)} 
+                                                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                    />
+                                                </div>
+                                                {shadingFormGeometryMode === 'rectangle' && (
+                                                    <div className="space-y-1">
+                                                        <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Açılım (mm)' : 'Projection (mm)'}</label>
+                                                        <input 
+                                                            type="number"
+                                                            min={0}
+                                                            value={shadingFormDepth} 
+                                                            onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)} 
+                                                            className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                            disabled={selectedShadingProduct === 'zip-blind' || selectedShadingProduct === 'glass-balcony' || selectedShadingProduct === 'guillotine'}
+                                                        />
+                                                    </div>
+                                                )}
+                                                <div className="space-y-1">
+                                                    <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Adet' : 'Qty'}</label>
+                                                    <input 
+                                                        type="number"
+                                                        min={1}
+                                                        value={shadingFormQty} 
+                                                        onChange={(e) => setShadingFormQty(Math.max(1, parseInt(e.target.value) || 1))} 
+                                                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1 col-span-2">
+                                                    <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Birim Satış Fiyatı' : 'Unit Price'}</label>
+                                                    <div className="relative">
+                                                        <span className="absolute left-2.5 top-2 text-slate-500 font-bold">{currencySymbol}</span>
+                                                        <input 
+                                                            type="number"
+                                                            min={0}
+                                                            value={shadingFormPrice} 
+                                                            onChange={(e) => setShadingFormPrice(parseInt(e.target.value) || 0)} 
+                                                            className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 pl-7 text-white font-mono text-emerald-400 font-bold"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={!canAddSidebar}
+                                                onClick={() => {
+                                                    const trapSol = shadingFormGeometryMode === 'trapezoid'
+                                                      ? solveTrapezoidGeometry(activeTrapezoidSpec, selectedShadingProduct)
+                                                      : null;
+                                                    const activeTitle = selectedShadingProduct === 'bioclimatic-pergola' ? (lang === 'tr' ? 'Bioklimatik Pergole' : 'Bioclimatic Pergola') :
+                                                                      selectedShadingProduct === 'rolling-roof' ? (lang === 'tr' ? 'Rolling Roof / Açılır Tavan' : 'Rolling Roof') :
+                                                                      selectedShadingProduct === 'zip-blind' ? (lang === 'tr' ? 'Zip Perde / Stor' : 'Zip Blind') :
+                                                                      selectedShadingProduct === 'awning' ? (lang === 'tr' ? 'Mafsallı Tente' : 'Awning System') :
+                                                                      selectedShadingProduct === 'guillotine' ? (lang === 'tr' ? 'Giyotin Cam Sistemi' : 'Guillotine Glass') :
+                                                                      selectedShadingProduct === 'glass-balcony' ? (lang === 'tr' ? 'Katlanır Cam Balkon' : 'Glass Balcony') : selectedShadingProduct;
+                                                    const newId = `shading-${Date.now()}`;
+                                                    const created: ShadingItem = {
+                                                        id: newId,
+                                                        productType: selectedShadingProduct as any,
+                                                        name: `${activeTitle} - ${selectedShadingColor}`,
+                                                        width: trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : shadingFormWidth,
+                                                        height: shadingFormHeight,
+                                                        depth: trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : shadingFormDepth,
+                                                        frontHeight: shadingFormFrontHeight,
+                                                        backHeight: shadingFormBackHeight,
+                                                        geometryMode: shadingFormGeometryMode,
+                                                        trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? { ...activeTrapezoidSpec } : undefined,
+                                                        quantity: Math.max(1, shadingFormQty),
+                                                        unitPrice: shadingFormPrice,
+                                                        color: selectedShadingColor,
+                                                        notes: selectedShadingNotes,
+                                                        overlayX: 50,
+                                                        overlayY: 50,
+                                                        overlayScale: 100,
+                                                        overlayRotate: 0
+                                                    };
+                                                    handleAddShadingItem(created);
+                                                    showToast(
+                                                        lang === 'tr'
+                                                            ? 'Ürün başarıyla teklif sepetine eklendi!'
+                                                            : 'Shading unit successfully added to project quotation!',
+                                                        'success'
+                                                    );
+                                                }}
+                                                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-black text-[10px] uppercase tracking-wider rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 mt-1"
+                                            >
+                                                <Plus size={13} />
+                                                <span>{lang === 'tr' ? 'TEKLİFE DOĞRUDAN EKLE' : 'ADD TO PROPOSAL DIRECTLY'}</span>
+                                            </button>
                                         </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            const activeTitle = selectedShadingProduct === 'bioclimatic-pergola' ? (lang === 'tr' ? 'Bioklimatik Pergole' : 'Bioclimatic Pergola') :
-                                                              selectedShadingProduct === 'rolling-roof' ? (lang === 'tr' ? 'Rolling Roof / Açılır Tavan' : 'Rolling Roof') :
-                                                              selectedShadingProduct === 'zip-blind' ? (lang === 'tr' ? 'Zip Perde / Stor' : 'Zip Blind') :
-                                                              selectedShadingProduct === 'awning' ? (lang === 'tr' ? 'Mafsallı Tente' : 'Awning System') :
-                                                              selectedShadingProduct === 'guillotine' ? (lang === 'tr' ? 'Giyotin Cam Sistemi' : 'Guillotine Glass') :
-                                                              selectedShadingProduct === 'glass-balcony' ? (lang === 'tr' ? 'Katlanır Cam Balkon' : 'Glass Balcony') : selectedShadingProduct;
-                                            const newId = `shading-${Date.now()}`;
-                                            const created: ShadingItem = {
-                                                id: newId,
-                                                productType: selectedShadingProduct as any,
-                                                name: `${activeTitle} - ${selectedShadingColor}`,
-                                                width: shadingFormWidth,
-                                                height: shadingFormHeight,
-                                                depth: shadingFormDepth,
-                                                frontHeight: shadingFormFrontHeight,
-                                                backHeight: shadingFormBackHeight,
-                                                quantity: shadingFormQty,
-                                                unitPrice: shadingFormPrice,
-                                                color: selectedShadingColor,
-                                                notes: selectedShadingNotes,
-                                                overlayX: 50,
-                                                overlayY: 50,
-                                                overlayScale: 100,
-                                                overlayRotate: 0
-                                            };
-                                            handleAddShadingItem(created);
-                                            showToast(
-                                                lang === 'tr'
-                                                    ? 'Ürün başarıyla teklif sepetine eklendi!'
-                                                    : 'Shading unit successfully added to project quotation!',
-                                                'success'
-                                            );
-                                        }}
-                                        className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] uppercase tracking-wider rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 mt-1"
-                                    >
-                                        <Plus size={13} />
-                                        <span>{lang === 'tr' ? 'TEKLİFE DOĞRUDAN EKLE' : 'ADD TO PROPOSAL DIRECTLY'}</span>
-                                    </button>
-                                </div>
+                                    );
+                                })()}
 
                                 {/* SECTION 5: GENERATE ACTION */}
                                 <button
@@ -7929,36 +8312,80 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   />
                 </div>
 
-                {/* Width (mm) */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                    {lang === 'tr' ? 'Genişlik (X Eni - mm)' : 'Width (X - mm)'}
-                  </label>
-                  <input
-                    type="number"
-                    value={shadingFormWidth}
-                    onChange={(e) => setShadingFormWidth(parseInt(e.target.value) || 0)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
-                  />
+                {/* Geometry Mode & Trapezoid Field Measurements */}
+                <div className="md:col-span-2">
+                  {(() => {
+                    const modalPreview = computeShadingPreviewForProduct(shadingFormProduct);
+                    return (
+                      <TrapezoidInputPanel
+                        lang={lang}
+                        productType={shadingFormProduct}
+                        geometryMode={shadingFormGeometryMode}
+                        onChangeGeometryMode={setShadingFormGeometryMode}
+                        inputMethod={shadingFormTrapMethod}
+                        onChangeInputMethod={setShadingFormTrapMethod}
+                        rearWidth={shadingFormRearWidth}
+                        onChangeRearWidth={setShadingFormRearWidth}
+                        frontWidth={shadingFormFrontWidth}
+                        onChangeFrontWidth={setShadingFormFrontWidth}
+                        leftDepth={shadingFormLeftDepth}
+                        onChangeLeftDepth={setShadingFormLeftDepth}
+                        rightDepth={shadingFormRightDepth}
+                        onChangeRightDepth={setShadingFormRightDepth}
+                        diagonalAC={shadingFormDiagonalAC}
+                        onChangeDiagonalAC={setShadingFormDiagonalAC}
+                        frontShiftMm={shadingFormFrontShiftMm}
+                        onChangeFrontShiftMm={setShadingFormFrontShiftMm}
+                        bayCount={shadingFormBayCount}
+                        onChangeBayCount={setShadingFormBayCount}
+                        currencySymbol={currencySymbol}
+                        computedBomCost={modalPreview.totalCost}
+                        computedSuggestedPrice={modalPreview.finalPrice}
+                        onApplyBomPrice={() => {
+                          setShadingFormPrice(modalPreview.finalPrice);
+                          showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                        }}
+                      />
+                    );
+                  })()}
                 </div>
 
-                {/* Height (Y Boyu - mm) */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                    {lang === 'tr' ? 'Genel Yükseklik (Y Boyu - mm)' : 'General Height (Y - mm)'}
-                  </label>
-                  <input
-                    type="number"
-                    value={shadingFormHeight}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value) || 0;
-                      setShadingFormHeight(val);
-                      setShadingFormFrontHeight(val);
-                      setShadingFormBackHeight(val);
-                    }}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
-                  />
-                </div>
+                {shadingFormGeometryMode === 'rectangle' && (
+                  <>
+                    {/* Width (mm) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                        {lang === 'tr' ? 'Genişlik (X Eni - mm)' : 'Width (X - mm)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={300}
+                        value={shadingFormWidth}
+                        onChange={(e) => setShadingFormWidth(parseInt(e.target.value) || 0)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
+                      />
+                    </div>
+
+                    {/* Height (Y Boyu - mm) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                        {lang === 'tr' ? 'Genel Yükseklik (Y Boyu - mm)' : 'General Height (Y - mm)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={300}
+                        value={shadingFormHeight}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value) || 0;
+                          setShadingFormHeight(val);
+                          setShadingFormFrontHeight(val);
+                          setShadingFormBackHeight(val);
+                        }}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
+                      />
+                    </div>
+                  </>
+                )}
 
                 {/* Front Height (mm) */}
                 <div className="space-y-1.5">
@@ -7967,6 +8394,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   </label>
                   <input
                     type="number"
+                    min={300}
                     value={shadingFormFrontHeight}
                     onChange={(e) => setShadingFormFrontHeight(parseInt(e.target.value) || 0)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
@@ -7980,25 +8408,28 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   </label>
                   <input
                     type="number"
+                    min={300}
                     value={shadingFormBackHeight}
                     onChange={(e) => setShadingFormBackHeight(parseInt(e.target.value) || 0)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
                   />
                 </div>
 
-                {/* Projection/Depth (mm) */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                    {lang === 'tr' ? 'Açılım / Derinlik (Z - mm)' : 'Projection / Depth (Z - mm)'}
-                  </label>
-                  <input
-                    type="number"
-                    value={shadingFormDepth}
-                    onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)}
-                    disabled={shadingFormProduct === 'zip-blind' || shadingFormProduct === 'glass-balcony' || shadingFormProduct === 'guillotine'}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed font-mono"
-                  />
-                </div>
+                {shadingFormGeometryMode === 'rectangle' && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                      {lang === 'tr' ? 'Açılım / Derinlik (Z - mm)' : 'Projection / Depth (Z - mm)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={shadingFormDepth}
+                      onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)}
+                      disabled={shadingFormProduct === 'zip-blind' || shadingFormProduct === 'glass-balcony' || shadingFormProduct === 'guillotine'}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed font-mono"
+                    />
+                  </div>
+                )}
 
                 {/* Profile Color RAL */}
                 <div className="space-y-1.5">
@@ -8021,6 +8452,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   </label>
                   <input
                     type="number"
+                    min={0}
                     value={shadingFormPrice}
                     onChange={(e) => setShadingFormPrice(parseInt(e.target.value) || 0)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
@@ -8034,8 +8466,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   </label>
                   <input
                     type="number"
+                    min={1}
                     value={shadingFormQty}
-                    onChange={(e) => setShadingFormQty(parseInt(e.target.value) || 1)}
+                    onChange={(e) => setShadingFormQty(Math.max(1, parseInt(e.target.value) || 1))}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
                   />
                 </div>

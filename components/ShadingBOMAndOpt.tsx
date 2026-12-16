@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { ShadingItem, Language, Project } from '../types';
+import { solveTrapezoidGeometry } from '../services/trapezoidGeometry';
 import { Scissors, FileText, Package, Cpu, Layers, Download, LayoutGrid, Tag, Info, Percent, Wrench, CheckCircle, Settings, RefreshCw, Save, Edit2, DollarSign, TrendingUp, Zap } from 'lucide-react';
 
 interface ShadingBOMAndOptProps {
@@ -95,6 +96,8 @@ export const DEFAULT_PROFILE_WEIGHTS: Record<string, number> = {
   'GLS-POST-120': 5.2, // 5.2 kg/m
   'GLS-GUT-160': 3.6,  // 3.6 kg/m
   'GLS-SASH-100': 3.2, // 3.2 kg/m
+  'GLS-RAF-180': 4.6,  // 4.6 kg/m (stepped intermediate winter garden rafter)
+  'TRP-INFILL-FRM': 3.2, // 3.2 kg/m (trapezoid infill closure frame)
 };
 
 export const DEFAULT_CONFIG: ShadingConfig = {
@@ -146,15 +149,21 @@ export const DEFAULT_CONFIG: ShadingConfig = {
     'BAL-SASH-V': 8,
     'ACC-BAL-GLS': 55,
     'ACC-BAL-ACC': 40,
-    // Retractable Glass Roof
+    // Retractable Glass Roof & Winter Garden
     'GLS-RAIL-220': 52,
     'GLS-BEAM-250': 62,
     'GLS-POST-120': 42,
     'GLS-GUT-160': 34,
     'GLS-SASH-100': 38,
+    'GLS-RAF-180': 44,
     'MOT-GLS-ROOF': 550,
     'ACC-GLS-LAM': 110,
     'ACC-GLS-KIT': 120,
+    // Trapezoidal Winter Garden & Angled Closure Additions
+    'ACC-GLS-TRP': 35,     // Per raw sqm trapezoidal glass CNC/template surcharge
+    'ACC-ANG-BRK': 42,     // Articulated angled corner hinge bracket set per corner
+    'TRP-INFILL-FRM': 28,  // Fixed trapezoid closure trim profile
+    'TRP-INFILL-PAN': 95,  // Fixed aluminum/glass trapezoid closure cassette per sqm
     // Add variations for other types
     'RRF-RAIL-200': 48,
     'RRF-BEAM-220': 58,
@@ -193,101 +202,240 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
     };
   };
 
+  const isTrapezoid = item.geometryMode === 'trapezoid' && !!item.trapezoidSpec;
+  const trapSol = isTrapezoid && item.trapezoidSpec ? solveTrapezoidGeometry(item.trapezoidSpec, type) : null;
+  const repeatForQty = (arr: number[]): number[] => Array.from({ length: qty }, () => arr).flat();
+
   if (type === 'bioclimatic-pergola' || type === 'rolling-roof') {
     const isPergola = type === 'bioclimatic-pergola';
     const prefix = isPergola ? 'PRG' : 'RRF';
     const labelPrefix = isPergola ? 'Pergola' : 'Rolling Roof';
 
-    // Profiles (with cutting lengths)
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: `${labelPrefix} Yan Kasa Ray Profili`,
-      nameEn: `${labelPrefix} Side Guide Rail Profile`,
-      code: `${prefix}-RAIL-200`,
-      quantity: 2 * qty,
-      unit: 'pce',
-      dimensions: `${d} mm`,
-      lengths: Array(2).fill(d)
-    }));
+    if (trapSol && trapSol.isValid) {
+      const sideLengths = [trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC];
+      const beamLengths = [trapSol.edgesMm.rearAB, trapSol.edgesMm.frontCD];
 
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: `${labelPrefix} Ön/Arka Kiriş Profili`,
-      nameEn: `${labelPrefix} Front/Rear Beam Profile`,
-      code: `${prefix}-BEAM-220`,
-      quantity: 2 * qty,
-      unit: 'pce',
-      dimensions: `${w} mm`,
-      lengths: Array(2).fill(w)
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `${labelPrefix} Yamuk Yan Kasa Ray Profili (Sol / Sağ)`,
+        nameEn: `${labelPrefix} Angled Side Rail Profile (Left / Right)`,
+        code: `${prefix}-RAIL-200`,
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${trapSol.edgesMm.leftDA} / ${trapSol.edgesMm.rightBC} mm`,
+        lengths: repeatForQty(sideLengths)
+      }));
 
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: `${labelPrefix} Taşıyıcı Direk Kolon Profili`,
-      nameEn: `${labelPrefix} Structural Post Pillar Profile`,
-      code: `${prefix}-POST-100`,
-      quantity: 4 * qty,
-      unit: 'pce',
-      dimensions: `${h} mm`,
-      lengths: Array(4).fill(h)
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `${labelPrefix} Arka Duvar / Ön Açılı Kiriş Profili`,
+        nameEn: `${labelPrefix} Rear / Angled Front Beam Profile`,
+        code: `${prefix}-BEAM-220`,
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${trapSol.edgesMm.rearAB} / ${trapSol.edgesMm.frontCD} mm`,
+        lengths: repeatForQty(beamLengths)
+      }));
 
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: `${labelPrefix} Drenaj Oluk Profili`,
-      nameEn: `${labelPrefix} Water Gutter Profile`,
-      code: `${prefix}-GUT-150`,
-      quantity: 2 * qty,
-      unit: 'pce',
-      dimensions: `${w} mm`,
-      lengths: Array(2).fill(w)
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `${labelPrefix} Taşıyıcı Direk Kolon Profili`,
+        nameEn: `${labelPrefix} Structural Post Pillar Profile`,
+        code: `${prefix}-POST-100`,
+        quantity: 4 * qty,
+        unit: 'pce',
+        dimensions: `${h} mm`,
+        lengths: repeatForQty(Array(4).fill(h))
+      }));
 
-    // Louvers
-    const louverSpacing = isPergola ? 250 : 280;
-    const louverCountPerUnit = Math.ceil(d / louverSpacing) || 12;
-    const louverLength = w - 80;
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: isPergola ? 'Bioklimatik Panel Döndürülebilir Lamel' : 'Rolling Roof Açılır Panel Lamel',
-      nameEn: isPergola ? 'Bioclimatic Louver Rotating Blade' : 'Rolling Roof Folding Panel Louver',
-      code: `${prefix}-LVR-180`,
-      quantity: louverCountPerUnit * qty,
-      unit: 'pce',
-      dimensions: `${louverLength} mm`,
-      lengths: Array(louverCountPerUnit).fill(louverLength)
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `${labelPrefix} Ön/Arka Drenaj Oluk Profili`,
+        nameEn: `${labelPrefix} Front/Rear Drainage Gutter Profile`,
+        code: `${prefix}-GUT-150`,
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${trapSol.edgesMm.rearAB} / ${trapSol.edgesMm.frontCD} mm`,
+        lengths: repeatForQty(beamLengths)
+      }));
 
-    // Motors
-    materials.push(applyOverrides({
-      category: 'motor',
-      nameTr: `${config.motorBrand} RTS Bioklimatik Pivot Motor Seti`,
-      nameEn: `${config.motorBrand} RTS Bioclimatic Pivot Motor Set`,
-      code: `MOT-${prefix}-DRV`,
-      quantity: 1 * qty,
-      unit: 'pce'
-    }));
+      // Motorized Louvers fitted strictly inside the inscribed rectangle
+      const louverSpacing = isPergola ? 250 : 280;
+      const mrWidth = trapSol.hybridZone?.motorizedRect.widthMm || w;
+      const mrDepth = trapSol.hybridZone?.motorizedRect.depthMm || d || 2500;
+      const louverCountPerUnit = Math.max(4, Math.ceil(mrDepth / louverSpacing));
+      const louverLength = Math.max(300, mrWidth - 80);
 
-    // Accessories
-    const ledMeters = Math.round((2 * w + 2 * d) / 1000);
-    materials.push(applyOverrides({
-      category: 'accessory',
-      nameTr: 'Samsung Entegre Silikonlu LED Aydınlatma Şeridi',
-      nameEn: 'Samsung Integrated Silicon LED Lighting Strip',
-      code: 'ACC-LED-W',
-      quantity: ledMeters * qty,
-      unit: 'meter',
-      dimensions: `${ledMeters} m/unit`
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: isPergola
+          ? `Motorlu Bioklimatik Lamel (${trapSol.hybridZone?.motorizedRect.areaSqm.toFixed(2)} m² Dik Alan)`
+          : `Motorlu Rolling Roof Lamel (${trapSol.hybridZone?.motorizedRect.areaSqm.toFixed(2)} m² Dik Alan)`,
+        nameEn: isPergola
+          ? `Motorized Bioclimatic Louvers (${trapSol.hybridZone?.motorizedRect.areaSqm.toFixed(2)} m² Rect Zone)`
+          : `Motorized Rolling Louvers (${trapSol.hybridZone?.motorizedRect.areaSqm.toFixed(2)} m² Rect Zone)`,
+        code: `${prefix}-LVR-180`,
+        quantity: louverCountPerUnit * qty,
+        unit: 'pce',
+        dimensions: `${louverLength} mm`,
+        lengths: repeatForQty(Array(louverCountPerUnit).fill(louverLength))
+      }));
 
-    materials.push(applyOverrides({
-      category: 'accessory',
-      nameTr: `${labelPrefix} Paslanmaz Çelik Vida ve Mekanik Bağlantı Seti`,
-      nameEn: `${labelPrefix} Stainless Steel Bolts & Hardware Connection Kit`,
-      code: `ACC-${prefix}-KIT`,
-      quantity: 1 * qty,
-      unit: 'pce'
-    }));
+      // Hybrid Fixed Closure Infill for non-rectangular wedges
+      if (trapSol.hybridZone && trapSol.hybridZone.infillAreaSqm > 0.05) {
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: 'Trapez Sabit Kapatma Çerçeve & Açılı Trim Profili',
+          nameEn: 'Trapezoid Fixed Infill Perimeter Frame Profile',
+          code: 'TRP-INFILL-FRM',
+          quantity: 1 * qty,
+          unit: 'pce',
+          dimensions: `${trapSol.hybridZone.infillPerimeterMm} mm`,
+          lengths: repeatForQty([trapSol.hybridZone.infillPerimeterMm])
+        }));
+
+        materials.push(applyOverrides({
+          category: 'accessory',
+          nameTr: 'Açılı Üçgen/Yamuk Sabit Kapatma Kaseti (Alüminyum/Cam)',
+          nameEn: 'Fixed Angled Wedge Infill Cassette Panel',
+          code: 'TRP-INFILL-PAN',
+          quantity: Math.round(trapSol.hybridZone.infillAreaSqm * qty * 100) / 100,
+          unit: 'sqm',
+          dimensions: `${trapSol.hybridZone.infillAreaSqm.toFixed(2)} m²`
+        }));
+      }
+
+      materials.push(applyOverrides({
+        category: 'motor',
+        nameTr: `${config.motorBrand} RTS Bioklimatik Pivot Motor Seti`,
+        nameEn: `${config.motorBrand} RTS Bioclimatic Pivot Motor Set`,
+        code: `MOT-${prefix}-DRV`,
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+
+      const perimMeters = Math.round((trapSol.edgesMm.rearAB + trapSol.edgesMm.frontCD + trapSol.edgesMm.leftDA + trapSol.edgesMm.rightBC) / 1000);
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: 'Samsung Entegre Silikonlu LED Aydınlatma Şeridi',
+        nameEn: 'Samsung Integrated Silicon LED Lighting Strip',
+        code: 'ACC-LED-W',
+        quantity: perimMeters * qty,
+        unit: 'meter',
+        dimensions: `${perimMeters} m/unit`
+      }));
+
+      if (trapSol.nonRightAngleCount > 0) {
+        materials.push(applyOverrides({
+          category: 'accessory',
+          nameTr: `Açılı / Mafsallı Köşe Bağlantı Braketi (${trapSol.anglesDeg.A}°/${trapSol.anglesDeg.B}°/${trapSol.anglesDeg.C}°/${trapSol.anglesDeg.D}°)`,
+          nameEn: `Articulated Angled Corner Bracket Set (${trapSol.anglesDeg.A}°/${trapSol.anglesDeg.B}°/${trapSol.anglesDeg.C}°/${trapSol.anglesDeg.D}°)`,
+          code: 'ACC-ANG-BRK',
+          quantity: trapSol.nonRightAngleCount * qty,
+          unit: 'pce'
+        }));
+      }
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `${labelPrefix} Paslanmaz Çelik Vida ve Mekanik Bağlantı Seti`,
+        nameEn: `${labelPrefix} Stainless Steel Bolts & Hardware Connection Kit`,
+        code: `ACC-${prefix}-KIT`,
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+    } else {
+      // Standard rectangular Profiles (with cutting lengths)
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `${labelPrefix} Yan Kasa Ray Profili`,
+        nameEn: `${labelPrefix} Side Guide Rail Profile`,
+        code: `${prefix}-RAIL-200`,
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${d} mm`,
+        lengths: Array(2).fill(d)
+      }));
+
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `${labelPrefix} Ön/Arka Kiriş Profili`,
+        nameEn: `${labelPrefix} Front/Rear Beam Profile`,
+        code: `${prefix}-BEAM-220`,
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${w} mm`,
+        lengths: Array(2).fill(w)
+      }));
+
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `${labelPrefix} Taşıyıcı Direk Kolon Profili`,
+        nameEn: `${labelPrefix} Structural Post Pillar Profile`,
+        code: `${prefix}-POST-100`,
+        quantity: 4 * qty,
+        unit: 'pce',
+        dimensions: `${h} mm`,
+        lengths: Array(4).fill(h)
+      }));
+
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `${labelPrefix} Drenaj Oluk Profili`,
+        nameEn: `${labelPrefix} Water Gutter Profile`,
+        code: `${prefix}-GUT-150`,
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${w} mm`,
+        lengths: Array(2).fill(w)
+      }));
+
+      // Louvers
+      const louverSpacing = isPergola ? 250 : 280;
+      const louverCountPerUnit = Math.ceil(d / louverSpacing) || 12;
+      const louverLength = w - 80;
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: isPergola ? 'Bioklimatik Panel Döndürülebilir Lamel' : 'Rolling Roof Açılır Panel Lamel',
+        nameEn: isPergola ? 'Bioclimatic Louver Rotating Blade' : 'Rolling Roof Folding Panel Louver',
+        code: `${prefix}-LVR-180`,
+        quantity: louverCountPerUnit * qty,
+        unit: 'pce',
+        dimensions: `${louverLength} mm`,
+        lengths: Array(louverCountPerUnit).fill(louverLength)
+      }));
+
+      // Motors
+      materials.push(applyOverrides({
+        category: 'motor',
+        nameTr: `${config.motorBrand} RTS Bioklimatik Pivot Motor Seti`,
+        nameEn: `${config.motorBrand} RTS Bioclimatic Pivot Motor Set`,
+        code: `MOT-${prefix}-DRV`,
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+
+      // Accessories
+      const ledMeters = Math.round((2 * w + 2 * d) / 1000);
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: 'Samsung Entegre Silikonlu LED Aydınlatma Şeridi',
+        nameEn: 'Samsung Integrated Silicon LED Lighting Strip',
+        code: 'ACC-LED-W',
+        quantity: ledMeters * qty,
+        unit: 'meter',
+        dimensions: `${ledMeters} m/unit`
+      }));
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `${labelPrefix} Paslanmaz Çelik Vida ve Mekanik Bağlantı Seti`,
+        nameEn: `${labelPrefix} Stainless Steel Bolts & Hardware Connection Kit`,
+        code: `ACC-${prefix}-KIT`,
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+    }
 
   } else if (type === 'zip-blind') {
     // Profiles
@@ -591,100 +739,239 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       unit: 'pce'
     }));
 
-  } else if (type === 'retractable-glass') {
-    // Profiles
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: 'Hareketli Cam Tavan Ağır Hizmet Ray Profili',
-      nameEn: 'Retractable Glass Heavy Duty Carrier Guide Rail',
-      code: 'GLS-RAIL-220',
-      quantity: 2 * qty,
-      unit: 'pce',
-      dimensions: `${d || h} mm`,
-      lengths: Array(2).fill(d || h)
-    }));
+  } else if (type === 'retractable-glass' || (trapSol && trapSol.isValid)) {
+    const isCustomFixedRoof = type !== 'retractable-glass';
 
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: 'Ön ve Arka Ağır Yük Taşıyıcı Çelik Takviyeli Kiriş Profili',
-      nameEn: 'Front & Rear Heavy Load Bearing Steel-Reinforced Beam',
-      code: 'GLS-BEAM-250',
-      quantity: 2 * qty,
-      unit: 'pce',
-      dimensions: `${w} mm`,
-      lengths: Array(2).fill(w)
-    }));
+    if (trapSol && trapSol.isValid) {
+      const sideLengths = [trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC];
+      const beamLengths = [trapSol.edgesMm.rearAB, trapSol.edgesMm.frontCD];
 
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: 'Ağır Hizmet Taşıyıcı Dikme Kolon Profili (Flanşlı)',
-      nameEn: 'Heavy Structural Post Pillar Profile (With Base Flange)',
-      code: 'GLS-POST-120',
-      quantity: 4 * qty,
-      unit: 'pce',
-      dimensions: `${h} mm`,
-      lengths: Array(4).fill(h)
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Kış Bahçesi Sol / Sağ Yan Taşıyıcı Ray Profili',
+        nameEn: 'Winter Garden Left / Right Side Carrier Rail',
+        code: 'GLS-RAIL-220',
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${trapSol.edgesMm.leftDA} / ${trapSol.edgesMm.rightBC} mm`,
+        lengths: repeatForQty(sideLengths)
+      }));
 
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: 'Entegre Gizli Drenaj ve Su Tahliye Oluk Profili',
-      nameEn: 'Integrated Concealed Gutter & Water Drainage Profile',
-      code: 'GLS-GUT-160',
-      quantity: 1 * qty,
-      unit: 'pce',
-      dimensions: `${w} mm`,
-      lengths: [w]
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Arka Duvar ve Ön Açılı Taşıyıcı Kiriş Profili',
+        nameEn: 'Rear Wall & Angled Front Load Bearing Beam',
+        code: 'GLS-BEAM-250',
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${trapSol.edgesMm.rearAB} / ${trapSol.edgesMm.frontCD} mm`,
+        lengths: repeatForQty(beamLengths)
+      }));
 
-    // Sashes / Modüllü Kanatlar (3 veya 4 hareketli cam modülü)
-    const glassModuleCount = 4;
-    const sashLength = w - 120;
-    materials.push(applyOverrides({
-      category: 'profile',
-      nameTr: 'Hareketli Cam Panel Taşıyıcı Kanat Baza Profili',
-      nameEn: 'Retractable Glass Panel Sash Clamping Profile',
-      code: 'GLS-SASH-100',
-      quantity: glassModuleCount * 2 * qty,
-      unit: 'pce',
-      dimensions: `${sashLength} mm`,
-      lengths: Array(glassModuleCount * 2).fill(sashLength)
-    }));
+      if (trapSol.intermediateRaftersMm.length > 0) {
+        const minR = Math.min(...trapSol.intermediateRaftersMm);
+        const maxR = Math.max(...trapSol.intermediateRaftersMm);
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `Kademeli Ara Mertek Tavan Taşıyıcı Profili (${trapSol.intermediateRaftersMm.length} Adet)`,
+          nameEn: `Stepped Intermediate Roof Rafter Profile (${trapSol.intermediateRaftersMm.length} Pcs)`,
+          code: 'GLS-RAF-180',
+          quantity: trapSol.intermediateRaftersMm.length * qty,
+          unit: 'pce',
+          dimensions: minR === maxR ? `${minR} mm` : `${minR}..${maxR} mm`,
+          lengths: repeatForQty(trapSol.intermediateRaftersMm)
+        }));
+      }
 
-    // Motor
-    materials.push(applyOverrides({
-      category: 'motor',
-      nameTr: `${config.motorBrand} Ağır Hizmet Teleskobik Cam Tavan Motor & Zincir Sürücü Kiti`,
-      nameEn: `${config.motorBrand} Heavy Duty Retractable Glass Roof Motor & Chain Driver Kit`,
-      code: 'MOT-GLS-ROOF',
-      quantity: 1 * qty,
-      unit: 'pce'
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Ağır Hizmet Taşıyıcı Dikme Kolon Profili (Flanşlı)',
+        nameEn: 'Heavy Structural Post Pillar Profile (With Base Flange)',
+        code: 'GLS-POST-120',
+        quantity: 4 * qty,
+        unit: 'pce',
+        dimensions: `${h} mm`,
+        lengths: repeatForQty(Array(4).fill(h))
+      }));
 
-    // Accessories & Glass
-    const singleGlassDepth = Math.round(((d || h) / glassModuleCount) + 80);
-    materials.push(applyOverrides({
-      category: 'accessory',
-      nameTr: '4+4 Lamine Temperli Çift Cam Güneş Korumalı Isıcam Paketi',
-      nameEn: '4+4 Laminated Tempered Double Glazed Sun Protection Glass Pack',
-      code: 'ACC-GLS-LAM',
-      quantity: glassModuleCount * qty,
-      unit: 'pce',
-      dimensions: `${w - 140}x${singleGlassDepth} mm`
-    }));
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Ön Açılı Gizli Drenaj ve Su Tahliye Oluk Profili',
+        nameEn: 'Angled Front Concealed Gutter & Drainage Profile',
+        code: 'GLS-GUT-160',
+        quantity: 1 * qty,
+        unit: 'pce',
+        dimensions: `${trapSol.edgesMm.frontCD} mm`,
+        lengths: repeatForQty([trapSol.edgesMm.frontCD])
+      }));
 
-    materials.push(applyOverrides({
-      category: 'accessory',
-      nameTr: 'EPDM Kauçuk Fitil, Triger Çekme Kayışı, Paslanmaz Rulman ve Bağlantı Kiti',
-      nameEn: 'EPDM Rubber Gaskets, Timing Belt Drive, Stainless Bearings & Hardware Kit',
-      code: 'ACC-GLS-KIT',
-      quantity: 1 * qty,
-      unit: 'pce'
-    }));
+      const crossSashLengths = trapSol.bays.flatMap(b => [
+        Math.max(250, b.rearSpanMm - 40),
+        Math.max(250, b.frontSpanMm - 40),
+      ]);
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Bölme Cam Baskı / Klemens Baza Profili',
+        nameEn: 'Bay Glass Clamping & Transom Profile',
+        code: 'GLS-SASH-100',
+        quantity: crossSashLengths.length * qty,
+        unit: 'pce',
+        dimensions: `${trapSol.bayCount} Bölme`,
+        lengths: repeatForQty(crossSashLengths)
+      }));
+
+      if (!isCustomFixedRoof) {
+        materials.push(applyOverrides({
+          category: 'motor',
+          nameTr: `${config.motorBrand} Ağır Hizmet Teleskobik Cam Tavan Motor & Zincir Sürücü Kiti`,
+          nameEn: `${config.motorBrand} Heavy Duty Retractable Glass Roof Motor & Chain Driver Kit`,
+          code: 'MOT-GLS-ROOF',
+          quantity: 1 * qty,
+          unit: 'pce'
+        }));
+      }
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `4+4 Lamine Temperli Çift Cam Paketi (${trapSol.bayCount} Yamuk Bölme)`,
+        nameEn: `4+4 Laminated Tempered Double Glazed Glass Pack (${trapSol.bayCount} Trapezoid Bays)`,
+        code: 'ACC-GLS-LAM',
+        quantity: trapSol.bayCount * qty,
+        unit: 'pce',
+        dimensions: `Net ${trapSol.netAreaSqm.toFixed(2)} m² | Ham ${trapSol.totalRawGlassSqm.toFixed(2)} m²`
+      }));
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `Yamuk Cam Zarfı & CNC Açılı Kesim / Şablon Farkı (+%${trapSol.wasteRatioPct} Fire)`,
+        nameEn: `Trapezoidal Raw Sheet Envelope & CNC Angled Cutting Surcharge (+${trapSol.wasteRatioPct}% Waste)`,
+        code: 'ACC-GLS-TRP',
+        quantity: Math.round(trapSol.totalRawGlassSqm * qty * 100) / 100,
+        unit: 'sqm',
+        dimensions: `${trapSol.totalRawGlassSqm.toFixed(2)} m² Ham`
+      }));
+
+      if (trapSol.nonRightAngleCount > 0) {
+        materials.push(applyOverrides({
+          category: 'accessory',
+          nameTr: `Mafsallı / Açılı Köşe Bağlantı Braketi (${trapSol.anglesDeg.A}°/${trapSol.anglesDeg.B}°/${trapSol.anglesDeg.C}°/${trapSol.anglesDeg.D}°)`,
+          nameEn: `Articulated Angled Corner Hinge Bracket (${trapSol.anglesDeg.A}°/${trapSol.anglesDeg.B}°/${trapSol.anglesDeg.C}°/${trapSol.anglesDeg.D}°)`,
+          code: 'ACC-ANG-BRK',
+          quantity: trapSol.nonRightAngleCount * qty,
+          unit: 'pce'
+        }));
+      }
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: 'EPDM Kauçuk Fitil, Paslanmaz Rulman ve Bağlantı Kiti',
+        nameEn: 'EPDM Rubber Gaskets, Stainless Bearings & Hardware Kit',
+        code: 'ACC-GLS-KIT',
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+    } else {
+      // Standard rectangular Retractable Glass Roof
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Hareketli Cam Tavan Ağır Hizmet Ray Profili',
+        nameEn: 'Retractable Glass Heavy Duty Carrier Guide Rail',
+        code: 'GLS-RAIL-220',
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${d || h} mm`,
+        lengths: Array(2).fill(d || h)
+      }));
+
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Ön ve Arka Ağır Yük Taşıyıcı Çelik Takviyeli Kiriş Profili',
+        nameEn: 'Front & Rear Heavy Load Bearing Steel-Reinforced Beam',
+        code: 'GLS-BEAM-250',
+        quantity: 2 * qty,
+        unit: 'pce',
+        dimensions: `${w} mm`,
+        lengths: Array(2).fill(w)
+      }));
+
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Ağır Hizmet Taşıyıcı Dikme Kolon Profili (Flanşlı)',
+        nameEn: 'Heavy Structural Post Pillar Profile (With Base Flange)',
+        code: 'GLS-POST-120',
+        quantity: 4 * qty,
+        unit: 'pce',
+        dimensions: `${h} mm`,
+        lengths: Array(4).fill(h)
+      }));
+
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Entegre Gizli Drenaj ve Su Tahliye Oluk Profili',
+        nameEn: 'Integrated Concealed Gutter & Water Drainage Profile',
+        code: 'GLS-GUT-160',
+        quantity: 1 * qty,
+        unit: 'pce',
+        dimensions: `${w} mm`,
+        lengths: [w]
+      }));
+
+      const glassModuleCount = 4;
+      const sashLength = w - 120;
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: 'Hareketli Cam Panel Taşıyıcı Kanat Baza Profili',
+        nameEn: 'Retractable Glass Panel Sash Clamping Profile',
+        code: 'GLS-SASH-100',
+        quantity: glassModuleCount * 2 * qty,
+        unit: 'pce',
+        dimensions: `${sashLength} mm`,
+        lengths: Array(glassModuleCount * 2).fill(sashLength)
+      }));
+
+      materials.push(applyOverrides({
+        category: 'motor',
+        nameTr: `${config.motorBrand} Ağır Hizmet Teleskobik Cam Tavan Motor & Zincir Sürücü Kiti`,
+        nameEn: `${config.motorBrand} Heavy Duty Retractable Glass Roof Motor & Chain Driver Kit`,
+        code: 'MOT-GLS-ROOF',
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+
+      const singleGlassDepth = Math.round(((d || h) / glassModuleCount) + 80);
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: '4+4 Lamine Temperli Çift Cam Güneş Korumalı Isıcam Paketi',
+        nameEn: '4+4 Laminated Tempered Double Glazed Sun Protection Glass Pack',
+        code: 'ACC-GLS-LAM',
+        quantity: glassModuleCount * qty,
+        unit: 'pce',
+        dimensions: `${w - 140}x${singleGlassDepth} mm`
+      }));
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: 'EPDM Kauçuk Fitil, Triger Çekme Kayışı, Paslanmaz Rulman ve Bağlantı Kiti',
+        nameEn: 'EPDM Rubber Gaskets, Timing Belt Drive, Stainless Bearings & Hardware Kit',
+        code: 'ACC-GLS-KIT',
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+    }
   }
 
   return materials;
 };
+
+export interface TrapezoidPriceSummary {
+  netAreaSqm: number;
+  rawGlassAreaSqm: number;
+  wasteRatioPct: number;
+  steppedRaftersMm: number[];
+  maxAngleDeviationDeg: number;
+  hybridMotorizedSqm?: number;
+  hybridInfillSqm?: number;
+}
 
 export const calculateShadingItemPrice = (
   item: ShadingItem,
@@ -693,6 +980,7 @@ export const calculateShadingItemPrice = (
   finalPrice: number;
   totalCost: number;
   materials: { name: string; code: string; qty: number; unit: string; cost: number; total: number; isWeightBased?: boolean; weight?: number; lenMeters?: number }[];
+  trapezoidSummary?: TrapezoidPriceSummary;
 } => {
   const singleItem = { ...item, quantity: 1 };
   const materials = getShadingItemBOM(singleItem, config);
@@ -736,7 +1024,12 @@ export const calculateShadingItemPrice = (
       unitCost = (lenMeters / (mat.quantity || 1)) * weight * kgPrice;
       matTotal = lenMeters * weight * kgPrice;
     } else {
-      unitCost = config.materialCosts?.[code] ?? config.materialCosts?.[originalCode] ?? 0;
+      unitCost =
+        config.materialCosts?.[code] ??
+        config.materialCosts?.[originalCode] ??
+        DEFAULT_CONFIG.materialCosts?.[code] ??
+        DEFAULT_CONFIG.materialCosts?.[originalCode] ??
+        0;
       matTotal = mat.quantity * unitCost;
     }
     
@@ -757,11 +1050,28 @@ export const calculateShadingItemPrice = (
   
   const markup = config.markupPercentage ?? 35;
   const finalPrice = totalCost * (1 + markup / 100);
+
+  let trapezoidSummary: TrapezoidPriceSummary | undefined;
+  if (item.geometryMode === 'trapezoid' && item.trapezoidSpec) {
+    const sol = solveTrapezoidGeometry(item.trapezoidSpec, item.productType);
+    if (sol.isValid) {
+      trapezoidSummary = {
+        netAreaSqm: sol.netAreaSqm,
+        rawGlassAreaSqm: sol.totalRawGlassSqm,
+        wasteRatioPct: sol.wasteRatioPct,
+        steppedRaftersMm: sol.allRaftersMm,
+        maxAngleDeviationDeg: sol.maxAngleDeviationDeg,
+        hybridMotorizedSqm: sol.hybridZone?.motorizedRect.areaSqm,
+        hybridInfillSqm: sol.hybridZone?.infillAreaSqm,
+      };
+    }
+  }
   
   return {
     finalPrice: Math.round(finalPrice),
     totalCost: Math.round(totalCost),
-    materials: breakDown
+    materials: breakDown,
+    trapezoidSummary,
   };
 };
 
@@ -803,13 +1113,18 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
   const [viewMode, setViewMode] = useState<'bom' | 'opt' | 'settings'>('bom');
   const [bomFilter, setBomFilter] = useState<'all' | 'profile' | 'fabric' | 'motor' | 'accessory'>('all');
 
-  // Load custom configurations from local storage
+  // Load custom configurations from local storage (merging new default SKUs safely)
   const [config, setConfig] = useState<ShadingConfig>(() => {
     const saved = localStorage.getItem('alumetric_shading_config');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        return { ...DEFAULT_CONFIG, ...parsed };
+        return {
+          ...DEFAULT_CONFIG,
+          ...parsed,
+          materialCosts: { ...DEFAULT_CONFIG.materialCosts, ...(parsed.materialCosts || {}) },
+          profileWeights: { ...DEFAULT_PROFILE_WEIGHTS, ...(parsed.profileWeights || {}) },
+        };
       } catch (e) {
         return DEFAULT_CONFIG;
       }
@@ -1251,6 +1566,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   const filteredAggregatedBOM = aggregatedBOM.filter(item => bomFilter === 'all' || item.category === bomFilter);
@@ -1626,7 +1942,12 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                     unitCost = (lenMeters / (item.quantity || 1)) * weightVal * kgPrice;
                     totalCostOfItem = lenMeters * weightVal * kgPrice;
                   } else {
-                    unitCost = config.materialCosts?.[item.code] ?? config.materialCosts?.[defaultCodeOfThisItem] ?? 0;
+                    unitCost =
+                      config.materialCosts?.[item.code] ??
+                      config.materialCosts?.[defaultCodeOfThisItem] ??
+                      DEFAULT_CONFIG.materialCosts?.[item.code] ??
+                      DEFAULT_CONFIG.materialCosts?.[defaultCodeOfThisItem] ??
+                      0;
                     totalCostOfItem = item.quantity * unitCost;
                   }
 
@@ -1828,17 +2149,32 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {systemBOMs.map(({ item, bom }, idx) => (
+              {systemBOMs.map(({ item, bom }, idx) => {
+                const trapSummary = item.geometryMode === 'trapezoid' && item.trapezoidSpec
+                  ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
+                  : null;
+                return (
                 <div key={idx} className="bg-slate-900/40 border border-slate-850 rounded-2xl p-5 space-y-4">
                   <div className="flex justify-between items-start border-b border-white/5 pb-2.5">
                     <div>
                       <h4 className="font-bold text-white text-xs">{item.name}</h4>
-                      <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                        {item.width}x{item.height}x{item.depth} mm • {item.quantity} {lang === 'tr' ? 'Adet' : 'Qty'}
+                      <p className="text-[10px] text-slate-500 font-mono tabular-nums mt-0.5">
+                        {trapSummary && trapSummary.isValid
+                          ? `${trapSummary.edgesMm.rearAB}/${trapSummary.edgesMm.frontCD} × ${trapSummary.edgesMm.leftDA}/${trapSummary.edgesMm.rightBC} mm • Net ${trapSummary.netAreaSqm.toFixed(2)} m² • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                          : `${item.width}×${item.height}×${item.depth} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
                       </p>
+                      {trapSummary && trapSummary.isValid && (
+                        <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5">
+                          {lang === 'tr'
+                            ? `Açılar: ${trapSummary.anglesDeg.A}° / ${trapSummary.anglesDeg.B}° / ${trapSummary.anglesDeg.C}° / ${trapSummary.anglesDeg.D}° · Mertekler: ${trapSummary.allRaftersMm.join(' / ')} mm`
+                            : `Angles: ${trapSummary.anglesDeg.A}° / ${trapSummary.anglesDeg.B}° / ${trapSummary.anglesDeg.C}° / ${trapSummary.anglesDeg.D}° · Rafters: ${trapSummary.allRaftersMm.join(' / ')} mm`}
+                        </p>
+                      )}
                     </div>
                     <span className="text-[9px] bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded uppercase font-black font-mono">
-                      {item.productType.replace('-', ' ')}
+                      {item.geometryMode === 'trapezoid'
+                        ? (lang === 'tr' ? 'YAMUK / AÇILI' : 'TRAPEZOID')
+                        : item.productType.replace('-', ' ')}
                     </span>
                   </div>
 
@@ -1905,7 +2241,8 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                     );
                   })()}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
