@@ -4766,7 +4766,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
             {activeTab === 'shading' && (
                 <div className="space-y-8 animate-in fade-in duration-300 font-sans">
                     {/* Header bar */}
-                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-6 print:hidden">
                         <div className="flex flex-col">
                             <div className="flex items-center gap-2 mb-1.5">
                                 <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />

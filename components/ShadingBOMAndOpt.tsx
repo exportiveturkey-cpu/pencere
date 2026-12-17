@@ -1,8 +1,9 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { flushSync } from 'react-dom';
 import { ShadingItem, Language, Project } from '../types';
 import { solveTrapezoidGeometry } from '../services/trapezoidGeometry';
 import { solveOvalGeometry } from '../services/ovalGeometry';
-import { Scissors, FileText, Package, Cpu, Layers, Download, LayoutGrid, Tag, Info, Percent, Wrench, CheckCircle, Settings, RefreshCw, Save, Edit2, DollarSign, TrendingUp, Zap } from 'lucide-react';
+import { Scissors, FileText, Package, Cpu, Layers, Download, LayoutGrid, Tag, Info, Percent, Wrench, CheckCircle, Settings, RefreshCw, Save, Edit2, DollarSign, TrendingUp, Zap, Printer } from 'lucide-react';
 
 interface ShadingBOMAndOptProps {
   shadingItems: ShadingItem[];
@@ -1511,6 +1512,20 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
   const [tempCustomNameEn, setTempCustomNameEn] = useState('');
   const [tempCustomCost, setTempCustomCost] = useState('');
   const [settingsSubTab, setSettingsSubTab] = useState<'codes' | 'brand-matrix'>('codes');
+  const [printScope, setPrintScope] = useState<'both' | 'bom' | 'opt'>('both');
+
+  useEffect(() => {
+    const resetPrintScope = () => setPrintScope('both');
+    window.addEventListener('afterprint', resetPrintScope);
+    return () => window.removeEventListener('afterprint', resetPrintScope);
+  }, []);
+
+  const handlePrintPdf = (scope: 'both' | 'bom' | 'opt') => {
+    flushSync(() => {
+      setPrintScope(scope);
+    });
+    window.print();
+  };
 
   // Update form values if config changes
   useEffect(() => {
@@ -1713,6 +1728,9 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
       barNo: 'Profil Boyu',
       remaining: 'Kalan Artık',
       exportCSV: 'Excel/CSV Olarak İndir',
+      exportCombinedPdf: 'Malzeme + Kesim PDF',
+      exportBomPdf: 'Malzeme Listesi PDF',
+      exportOptPdf: 'Kesim Planı PDF',
       successMessage: 'Malzeme optimizasyon raporu başarıyla güncellendi.',
       profilAnalysis: 'Alüminyum Kesim Optimizasyon Analizi',
       globalSettingsLabel: 'Küresel Marka ve Boyut Ayarları',
@@ -1761,6 +1779,9 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
       barNo: 'Stock Bar',
       remaining: 'Remaining Leftover',
       exportCSV: 'Export as Excel/CSV',
+      exportCombinedPdf: 'BOM + Cutting Plan PDF',
+      exportBomPdf: 'Material List PDF',
+      exportOptPdf: 'Cutting Plan PDF',
       successMessage: 'Material optimization report updated successfully.',
       profilAnalysis: 'Aluminum Profile Cutting Stock Optimization',
       globalSettingsLabel: 'Global Brand and Dimensions Setup',
@@ -1947,9 +1968,75 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
   const isMotorCustom = !PREDEFINED_MOTORS.includes(localMotor);
   const isFabricCustom = !PREDEFINED_FABRICS.includes(localFabric);
 
+  const showBomOnScreen = viewMode === 'bom';
+  const showBomInPrint = printScope === 'both' || printScope === 'bom';
+  const showOptOnScreen = viewMode === 'opt';
+  const showOptInPrint = printScope === 'both' || printScope === 'opt';
+  const totalStockBarsRequired = optimizationResults.reduce((sum, opt) => sum + opt.totalBars, 0);
+
   return (
-    <div className="space-y-8 animate-in fade-in duration-300 font-sans print:bg-white print:text-black">
-      
+    <div className="space-y-8 animate-in fade-in duration-300 font-sans print:bg-white print:text-black print:space-y-5">
+
+      {/* Dedicated A4 Print Header (only visible in PDF/Print output) */}
+      <div className="hidden print:block bg-white text-slate-900 border-b-2 border-slate-900 pb-4 mb-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="text-[10px] font-black uppercase tracking-widest text-indigo-700">
+              ALUMETRIC · {lang === 'tr' ? 'GÖLGELENDİRME ÜRETİM & KESİM RAPORU' : 'SHADING PRODUCTION & CUTTING REPORT'}
+            </div>
+            <h1 className="text-xl font-black text-slate-950 uppercase tracking-tight mt-0.5">
+              {printScope === 'both'
+                ? (lang === 'tr' ? 'Malzeme Listesi (BOM) & Profil Kesim Planı' : 'Bill of Materials (BOM) & Profile Cutting Plan')
+                : printScope === 'bom'
+                  ? tLocal('bomTitle')
+                  : tLocal('optTitle')}
+            </h1>
+            {project && (
+              <div className="text-xs font-bold text-slate-700 mt-1">
+                {project.name}
+                {project.client ? ` · ${project.client}` : ''}
+                {project.projectNumber ? ` (${project.projectNumber})` : ''}
+              </div>
+            )}
+          </div>
+          <div className="text-right text-[11px] font-mono text-slate-700 shrink-0">
+            <div className="font-bold text-slate-900">
+              {lang === 'tr' ? 'Tarih:' : 'Date:'} {new Date().toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US')}
+            </div>
+            <div>{lang === 'tr' ? 'Motor:' : 'Motor:'} <strong>{config.motorBrand}</strong></div>
+            <div>{lang === 'tr' ? 'Kumaş:' : 'Fabric:'} <strong>{config.fabricBrand}</strong></div>
+          </div>
+        </div>
+        <div className="grid grid-cols-4 gap-3 mt-3 pt-3 border-t border-slate-200 text-[11px] font-mono">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+            <span className="block text-[9px] uppercase font-sans font-bold text-slate-500">
+              {lang === 'tr' ? 'Sistem / Poz Sayısı' : 'Shading Positions'}
+            </span>
+            <span className="font-black text-slate-900">{shadingItems.length} {lang === 'tr' ? 'Poz' : 'Pos'}</span>
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+            <span className="block text-[9px] uppercase font-sans font-bold text-slate-500">
+              {lang === 'tr' ? 'Stok Profil / Testere' : 'Stock Bar / Kerf'}
+            </span>
+            <span className="font-black text-slate-900">{config.barLength} mm / {config.sawKerf} mm</span>
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+            <span className="block text-[9px] uppercase font-sans font-bold text-slate-500">
+              {lang === 'tr' ? 'Gereken Toplam Boy' : 'Total Stock Bars'}
+            </span>
+            <span className="font-black text-indigo-700">{totalStockBarsRequired} {lang === 'tr' ? 'Boy' : 'Bars'}</span>
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+            <span className="block text-[9px] uppercase font-sans font-bold text-slate-500">
+              {lang === 'tr' ? 'Toplam Malzeme Maliyeti' : 'Total Material Cost'}
+            </span>
+            <span className="font-black text-emerald-700">
+              {pricingSummary.totalMaterialCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}
+            </span>
+          </div>
+        </div>
+      </div>
+
       {/* Tab Selector & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/5 pb-4 print:hidden">
         <div className="flex bg-slate-950 p-1 rounded-2xl border border-white/5 shadow-inner">
@@ -1976,16 +2063,45 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {viewMode === 'bom' && (
+            <>
+              <button
+                type="button"
+                onClick={handleExportCSV}
+                className="bg-slate-900 hover:bg-slate-800 border border-white/5 hover:border-slate-850 text-slate-200 hover:text-white px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shadow-md"
+              >
+                <Download size={14} />
+                <span>{tLocal('exportCSV')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePrintPdf('bom')}
+                className="bg-slate-900 hover:bg-slate-800 border border-white/5 hover:border-slate-700 text-slate-200 hover:text-white px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shadow-md"
+              >
+                <Printer size={14} />
+                <span>{tLocal('exportBomPdf')}</span>
+              </button>
+            </>
+          )}
+          {viewMode === 'opt' && (
             <button
-              onClick={handleExportCSV}
-              className="bg-slate-900 hover:bg-slate-800 border border-white/5 hover:border-slate-850 text-slate-200 hover:text-white px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shadow-md"
+              type="button"
+              onClick={() => handlePrintPdf('opt')}
+              className="bg-slate-900 hover:bg-slate-800 border border-white/5 hover:border-slate-700 text-slate-200 hover:text-white px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shadow-md"
             >
-              <Download size={14} />
-              <span>{tLocal('exportCSV')}</span>
+              <Printer size={14} />
+              <span>{tLocal('exportOptPdf')}</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => handlePrintPdf('both')}
+            className="bg-sky-500 hover:bg-sky-400 text-white px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all shadow-lg shadow-sky-500/20 cursor-pointer"
+          >
+            <Printer size={14} />
+            <span>{tLocal('exportCombinedPdf')}</span>
+          </button>
           <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-[10px] uppercase tracking-wider px-3 py-1.5 rounded-xl flex items-center gap-1.5">
             <CheckCircle size={12} />
             <span>{tLocal('successMessage')}</span>
@@ -1994,8 +2110,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
       </div>
 
       {/* VIEW 1: BILL OF MATERIALS */}
-      {viewMode === 'bom' && (
-        <div className="space-y-8">
+      <div className={`${showBomOnScreen ? 'space-y-8' : showBomInPrint ? 'hidden print:block space-y-6' : 'hidden'} ${!showBomInPrint ? 'print:hidden' : ''}`}>
           
           {/* Filters */}
           <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -2324,11 +2439,11 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                           />
                         ) : (
                           <div className="flex flex-col gap-1">
-                            <span className={`px-2.5 py-1 rounded-lg border text-center ${categoryColor}`}>
+                            <span className={`px-2.5 py-1 rounded-lg border text-center print:bg-slate-100 print:text-slate-900 print:border-slate-300 ${categoryColor}`}>
                               {item.code}
                             </span>
                             {item.code !== defaultCodeOfThisItem && (
-                              <span className="text-[9px] text-slate-500 font-normal italic text-center">
+                              <span className="text-[9px] text-slate-500 font-normal italic text-center print:text-slate-600">
                                 {lang === 'tr' ? 'Asıl:' : 'Orig:'} {defaultCodeOfThisItem}
                               </span>
                             )}
@@ -2358,7 +2473,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                             <div className="font-bold text-slate-200 text-xs print:text-slate-900">
                               {lang === 'tr' ? item.nameTr : item.nameEn}
                             </div>
-                            <div className="text-[9px] text-slate-500 uppercase font-black tracking-wider mt-0.5 font-mono flex items-center gap-2">
+                            <div className="text-[9px] text-slate-500 uppercase font-black tracking-wider mt-0.5 font-mono flex items-center gap-2 print:text-slate-600">
                               <span>{item.category}</span>
                             </div>
                           </>
@@ -2367,14 +2482,14 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                       <td className="px-6 py-4 text-right font-black text-xs text-indigo-400 print:text-indigo-700">
                         {item.quantity.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                       </td>
-                      <td className="px-6 py-4 text-center font-bold text-slate-400 text-xs font-mono uppercase">
+                      <td className="px-6 py-4 text-center font-bold text-slate-400 text-xs font-mono uppercase print:text-slate-700">
                         {item.unit === 'pce' ? (lang === 'tr' ? 'adet' : 'pcs') : item.unit === 'sqm' ? 'm²' : 'm'}
                       </td>
-                      <td className="px-6 py-4 text-right font-mono font-bold text-slate-300 text-xs print:text-slate-700">
+                      <td className="px-6 py-4 text-right font-mono font-bold text-slate-300 text-xs print:text-slate-800">
                         {item.dimensions || '-'}
                       </td>
                       {/* Birim Maliyet Column */}
-                      <td className="px-6 py-4 text-right font-mono font-bold text-xs text-slate-300">
+                      <td className="px-6 py-4 text-right font-mono font-bold text-xs text-slate-300 print:text-slate-900">
                         {isWeightBased ? (
                           isEditingWeight ? (
                             <div className="flex items-center justify-end gap-1">
@@ -2463,7 +2578,7 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                         )}
                       </td>
                       {/* Toplam Tutar Column */}
-                      <td className="px-6 py-4 text-right font-mono font-bold text-xs text-emerald-400">
+                      <td className="px-6 py-4 text-right font-mono font-bold text-xs text-emerald-400 print:text-emerald-700">
                         {totalCostOfItem.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}
                       </td>
                       <td className="px-6 py-4 text-center print:hidden">
@@ -2496,16 +2611,27 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                   );
                 })}
               </tbody>
+              <tfoot className="bg-slate-950/90 border-t-2 border-slate-700 print:bg-slate-100 print:border-slate-300">
+                <tr>
+                  <td colSpan={6} className="px-6 py-3.5 text-right text-xs font-black uppercase tracking-wider text-slate-300 print:text-slate-800">
+                    {lang === 'tr' ? 'Genel Toplam Malzeme Maliyeti:' : 'Total Project Material Cost:'}
+                  </td>
+                  <td className="px-6 py-3.5 text-right font-mono font-black text-sm text-emerald-400 print:text-emerald-700">
+                    {pricingSummary.totalMaterialCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}
+                  </td>
+                  <td className="print:hidden" />
+                </tr>
+              </tfoot>
             </table>
           </div>
 
           {/* System Based Details */}
           <div className="space-y-6">
-            <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest border-b border-white/5 pb-2">
-              📂 {tLocal('systemDetails')}
+            <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest border-b border-white/5 pb-2 print:text-slate-900 print:border-slate-300">
+              {tLocal('systemDetails')}
             </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 print:grid-cols-2 print:gap-4">
               {systemBOMs.map(({ item, bom }, idx) => {
                 const trapSummary = item.geometryMode === 'trapezoid' && item.trapezoidSpec
                   ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
@@ -2514,11 +2640,11 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                   ? solveOvalGeometry(item.ovalSpec, item.productType)
                   : null;
                 return (
-                <div key={idx} className="bg-slate-900/40 border border-slate-850 rounded-2xl p-5 space-y-4">
-                  <div className="flex justify-between items-start border-b border-white/5 pb-2.5">
+                <div key={idx} className="bg-slate-900/40 border border-slate-850 rounded-2xl p-5 space-y-4 avoid-break print:bg-white print:border-slate-300 print:p-4">
+                  <div className="flex justify-between items-start border-b border-white/5 pb-2.5 print:border-slate-200">
                     <div>
-                      <h4 className="font-bold text-white text-xs">{item.name}</h4>
-                      <p className="text-[10px] text-slate-500 font-mono tabular-nums mt-0.5">
+                      <h4 className="font-bold text-white text-xs print:text-slate-900">{item.name}</h4>
+                      <p className="text-[10px] text-slate-500 font-mono tabular-nums mt-0.5 print:text-slate-600">
                         {ovalSummary && ovalSummary.isValid
                           ? `${ovalSummary.mode === 'combo' ? `${ovalSummary.mainWidthMm}+R${ovalSummary.radiusXMm}` : `R${ovalSummary.radiusXMm}`} × ${ovalSummary.depthMm} mm • Net ${ovalSummary.totalNetAreaSqm.toFixed(2)} m² • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
                           : trapSummary && trapSummary.isValid
@@ -2526,21 +2652,21 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                             : `${item.width}×${item.height}×${item.depth} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
                       </p>
                       {trapSummary && trapSummary.isValid && (
-                        <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5">
+                        <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5 print:text-sky-700">
                           {lang === 'tr'
                             ? `Açılar: ${trapSummary.anglesDeg.A}° / ${trapSummary.anglesDeg.B}° / ${trapSummary.anglesDeg.C}° / ${trapSummary.anglesDeg.D}° · Mertekler: ${trapSummary.allRaftersMm.join(' / ')} mm`
                             : `Angles: ${trapSummary.anglesDeg.A}° / ${trapSummary.anglesDeg.B}° / ${trapSummary.anglesDeg.C}° / ${trapSummary.anglesDeg.D}° · Rafters: ${trapSummary.allRaftersMm.join(' / ')} mm`}
                         </p>
                       )}
                       {ovalSummary && ovalSummary.isValid && (
-                        <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5">
+                        <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5 print:text-sky-700">
                           {lang === 'tr'
                             ? `Yay: ${ovalSummary.arcLengthM.toFixed(2)} m · ${ovalSummary.slices.length} Dilim CNC Ham Cam: ${ovalSummary.ovalRawGlassAreaSqm.toFixed(2)} m² (+%${ovalSummary.ovalWasteRatioPct})`
                             : `Arc: ${ovalSummary.arcLengthM.toFixed(2)} m · ${ovalSummary.slices.length}-Slice CNC Raw: ${ovalSummary.ovalRawGlassAreaSqm.toFixed(2)} m² (+${ovalSummary.ovalWasteRatioPct}%)`}
                         </p>
                       )}
                     </div>
-                    <span className="text-[9px] bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded uppercase font-black font-mono">
+                    <span className="text-[9px] bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded uppercase font-black font-mono print:bg-indigo-50 print:text-indigo-800 print:border print:border-indigo-200">
                       {item.geometryMode === 'oval'
                         ? (lang === 'tr' ? 'OVAL / YARIM DAİRE' : 'OVAL WING')
                         : item.geometryMode === 'trapezoid'
@@ -2549,16 +2675,16 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                     </span>
                   </div>
 
-                  <div className="space-y-2 max-h-[250px] overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-[250px] overflow-y-auto pr-1 print:max-h-none print:overflow-visible print:pr-0">
                     {bom.map((mat, mIdx) => (
                       <div key={mIdx} className="flex justify-between items-center text-[11px] py-1">
                         <div className="min-w-0 pr-3">
-                          <p className="font-semibold text-slate-300 truncate">{lang === 'tr' ? mat.nameTr : mat.nameEn}</p>
-                          <p className="text-[9px] text-slate-500 font-mono">{mat.code}</p>
+                          <p className="font-semibold text-slate-300 truncate print:text-slate-900 print:whitespace-normal">{lang === 'tr' ? mat.nameTr : mat.nameEn}</p>
+                          <p className="text-[9px] text-slate-500 font-mono print:text-slate-600">{mat.code}</p>
                         </div>
                         <div className="text-right shrink-0 font-mono">
-                          <span className="font-black text-indigo-400">{mat.quantity} </span>
-                          <span className="text-[9px] text-slate-500 uppercase">{mat.unit}</span>
+                          <span className="font-black text-indigo-400 print:text-indigo-700">{mat.quantity} </span>
+                          <span className="text-[9px] text-slate-500 uppercase print:text-slate-600">{mat.unit}</span>
                         </div>
                       </div>
                     ))}
@@ -2569,21 +2695,21 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                     const priceResult = calculateShadingItemPrice(item, config);
                     const hasDifference = Math.abs((item.unitPrice || 0) - priceResult.finalPrice) >= 1;
                     return (
-                      <div className="border-t border-white/5 pt-3.5 mt-2.5 space-y-2">
+                      <div className="border-t border-white/5 pt-3.5 mt-2.5 space-y-2 print:border-slate-200">
                         <div className="flex justify-between items-center text-[11px]">
-                          <span className="text-slate-400 font-medium">{lang === 'tr' ? 'Birim Malzeme Maliyeti:' : 'Unit Material Cost:'}</span>
-                          <span className="font-mono font-bold text-slate-300">{priceResult.totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
+                          <span className="text-slate-400 font-medium print:text-slate-600">{lang === 'tr' ? 'Birim Malzeme Maliyeti:' : 'Unit Material Cost:'}</span>
+                          <span className="font-mono font-bold text-slate-300 print:text-slate-900">{priceResult.totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
                         </div>
                         <div className="flex justify-between items-center text-[11px]">
-                          <span className="text-slate-400 font-medium">
+                          <span className="text-slate-400 font-medium print:text-slate-600">
                             {lang === 'tr' ? `Maliyet + %${localMarkupPercentage} Kar Marjı:` : `Cost + ${localMarkupPercentage}% Markup:`}
                           </span>
-                          <span className="font-mono font-bold text-indigo-400">{priceResult.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
+                          <span className="font-mono font-bold text-indigo-400 print:text-indigo-700">{priceResult.finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
                         </div>
-                        <div className="flex justify-between items-center text-[11px] pt-1.5 border-t border-white/5 border-dashed">
-                          <span className="text-slate-400 font-semibold">{lang === 'tr' ? 'Mevcut Teklif Birim Fiyatı:' : 'Current Offer Unit Price:'}</span>
+                        <div className="flex justify-between items-center text-[11px] pt-1.5 border-t border-white/5 border-dashed print:border-slate-200">
+                          <span className="text-slate-400 font-semibold print:text-slate-700">{lang === 'tr' ? 'Mevcut Teklif Birim Fiyatı:' : 'Current Offer Unit Price:'}</span>
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-black text-slate-100">{(item.unitPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
+                            <span className="font-mono font-black text-slate-100 print:text-slate-950">{(item.unitPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currencySymbol}</span>
                             {hasDifference ? (
                               <button
                                 onClick={() => {
@@ -2596,13 +2722,13 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                                   });
                                   onUpdateProject({ ...project, shadingItems: updatedItems });
                                 }}
-                                className="bg-indigo-600 hover:bg-indigo-500 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded transition-colors"
+                                className="bg-indigo-600 hover:bg-indigo-500 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded transition-colors print:hidden"
                                 title={lang === 'tr' ? 'Fiyatı Güncelle' : 'Update Price'}
                               >
                                 {lang === 'tr' ? 'Güncelle' : 'Update'}
                               </button>
                             ) : (
-                              <span className="text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/15 px-1.5 py-0.5 rounded font-extrabold font-mono uppercase">
+                              <span className="text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/15 px-1.5 py-0.5 rounded font-extrabold font-mono uppercase print:bg-emerald-50 print:text-emerald-700 print:border-emerald-200">
                                 {lang === 'tr' ? 'Eşit' : 'Synced'}
                               </span>
                             )}
@@ -2617,18 +2743,16 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
             </div>
           </div>
 
-        </div>
-      )}
+      </div>
 
       {/* VIEW 2: PROFILE CUTTING OPTIMIZATION */}
-      {viewMode === 'opt' && (
-        <div className="space-y-8">
+      <div className={`${showOptOnScreen ? 'space-y-8' : showOptInPrint ? 'hidden print:block space-y-6' : 'hidden'} ${!showOptInPrint ? 'print:hidden' : ''} ${printScope === 'both' ? 'print:break-before-page' : ''}`}>
           
-          <div className="p-5 bg-indigo-500/5 border border-indigo-500/10 rounded-2xl flex items-start gap-3">
-            <Info className="text-indigo-400 mt-0.5 shrink-0" size={18} />
+          <div className="p-5 bg-indigo-500/5 border border-indigo-500/10 rounded-2xl flex items-start gap-3 print:bg-slate-50 print:border-slate-300">
+            <Info className="text-indigo-400 mt-0.5 shrink-0 print:text-indigo-700" size={18} />
             <div className="text-xs leading-relaxed font-semibold">
-              <p className="text-slate-200 font-bold uppercase tracking-wider">{tLocal('profilAnalysis')}</p>
-              <p className="text-slate-400 mt-0.5">
+              <p className="text-slate-200 font-bold uppercase tracking-wider print:text-slate-900">{tLocal('profilAnalysis')}</p>
+              <p className="text-slate-400 mt-0.5 print:text-slate-700">
                 {lang === 'tr' 
                   ? `Sistemlerinizdeki alüminyum profillerin kesim ölçüleri birleştirilmiş ve sizin tarafınızdan tanımlanan ${config.barLength} mm ham profil boyları için ${config.sawKerf} mm testere kalınlığı hesaba katılarak bin-packing algoritması ile optimize edilmiştir.`
                   : `Aluminum profiling specifications are combined across all shading products and optimized into stock ${config.barLength} mm profiles including ${config.sawKerf} mm saw blade kerf allowance utilizing First-Fit Decreasing.`}
@@ -2636,14 +2760,17 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-8">
-            {optimizationResults.map((opt, mainIdx) => (
-              <div key={mainIdx} className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl avoid-break print:bg-white print:border-slate-200">
+          <div className="grid grid-cols-1 gap-8 print:gap-5">
+            {optimizationResults.map((opt, mainIdx) => {
+              const totalCapacityMm = opt.totalBars * config.barLength;
+              const totalWasteMm = Math.max(0, totalCapacityMm - opt.totalUsedLengthMm);
+              return (
+              <div key={mainIdx} className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl avoid-break print:bg-white print:border-slate-300 print:shadow-none print:rounded-2xl">
                 
                 {/* Header Profile Summary */}
-                <div className="bg-slate-950 p-6 border-b border-slate-800 flex flex-wrap justify-between items-center gap-4 print:bg-slate-50 print:border-slate-200">
+                <div className="bg-slate-950 p-6 border-b border-slate-800 flex flex-wrap justify-between items-center gap-4 print:bg-slate-50 print:border-slate-200 print:p-4">
                   <div className="flex items-center gap-4">
-                    <div className="p-3 bg-indigo-500/10 rounded-2xl text-indigo-400">
+                    <div className="p-3 bg-indigo-500/10 rounded-2xl text-indigo-400 print:bg-indigo-50 print:text-indigo-700">
                       <Tag size={20} />
                     </div>
                     <div>
@@ -2651,28 +2778,28 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                         {lang === 'tr' ? opt.nameTr : opt.nameEn}
                       </h3>
                       <div className="flex items-center gap-2 mt-1">
-                        <span className="text-[10px] bg-slate-900 px-2 py-0.5 rounded font-mono text-emerald-400 border border-white/5">{opt.profileCode}</span>
-                        <span className="text-[10px] text-slate-500 font-bold">• {tLocal('profilAnalysis')}</span>
+                        <span className="text-[10px] bg-slate-900 px-2 py-0.5 rounded font-mono text-emerald-400 border border-white/5 print:bg-emerald-50 print:text-emerald-800 print:border-emerald-300">{opt.profileCode}</span>
+                        <span className="text-[10px] text-slate-500 font-bold print:text-slate-600">• {tLocal('profilAnalysis')}</span>
                       </div>
                     </div>
                   </div>
                   
                   <div className="flex gap-6 sm:gap-8 text-center">
                     <div>
-                      <div className="text-[9px] text-slate-500 uppercase font-black tracking-widest mb-1">{tLocal('barsUsed')}</div>
+                      <div className="text-[9px] text-slate-500 uppercase font-black tracking-widest mb-1 print:text-slate-600">{tLocal('barsUsed')}</div>
                       <div className="text-xl font-black text-indigo-400 flex items-baseline justify-center gap-1 print:text-indigo-700">
-                        {opt.totalBars} <span className="text-[10px] font-bold text-slate-500">{lang === 'tr' ? 'Adet' : 'Bars'}</span>
+                        {opt.totalBars} <span className="text-[10px] font-bold text-slate-500 print:text-slate-600">{lang === 'tr' ? 'Adet' : 'Bars'}</span>
                       </div>
                     </div>
                     <div>
-                      <div className="text-[9px] text-slate-500 uppercase font-black tracking-widest mb-1">{tLocal('efficiency')}</div>
-                      <div className="text-xl font-black text-emerald-400">
+                      <div className="text-[9px] text-slate-500 uppercase font-black tracking-widest mb-1 print:text-slate-600">{tLocal('efficiency')}</div>
+                      <div className="text-xl font-black text-emerald-400 print:text-emerald-700">
                         {opt.efficiency.toFixed(1)}%
                       </div>
                     </div>
                     <div>
-                      <div className="text-[9px] text-slate-500 uppercase font-black tracking-widest mb-1">{tLocal('waste')}</div>
-                      <div className="text-xl font-black text-rose-400">
+                      <div className="text-[9px] text-slate-500 uppercase font-black tracking-widest mb-1 print:text-slate-600">{tLocal('waste')}</div>
+                      <div className="text-xl font-black text-rose-400 print:text-rose-700">
                         {opt.waste.toFixed(1)}%
                       </div>
                     </div>
@@ -2680,32 +2807,34 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                 </div>
 
                 {/* Bars Visualization / List */}
-                <div className="p-6 space-y-5">
-                  <div className="text-[10px] text-slate-400 mb-2 flex justify-between font-bold border-b border-white/5 pb-3 font-mono">
+                <div className="p-6 space-y-5 print:p-4 print:space-y-3">
+                  <div className="text-[10px] text-slate-400 mb-2 flex justify-between font-bold border-b border-white/5 pb-3 font-mono print:text-slate-700 print:border-slate-200">
                     <span className="uppercase tracking-widest flex items-center gap-2">
-                      <LayoutGrid size={12} className="text-indigo-400" />
+                      <LayoutGrid size={12} className="text-indigo-400 print:text-indigo-700" />
                       {tLocal('optTitle')} ({opt.totalCuts} {lang === 'tr' ? 'Kesim' : 'Cuts'})
                     </span>
-                    <span className="opacity-60 italic font-medium">Bar: {(config.barLength / 1000).toFixed(1)}m | {config.sawKerf}mm Saw Kerf</span>
+                    <span className="opacity-70 italic font-medium">
+                      {lang === 'tr' ? 'Boy' : 'Bar'}: {(config.barLength / 1000).toFixed(1)}m | {config.sawKerf}mm {lang === 'tr' ? 'Testere Payı' : 'Saw Kerf'}
+                    </span>
                   </div>
                   
                   {opt.bars.map((bar, idx) => (
-                    <div key={idx} className="flex items-center gap-4 text-xs group">
+                    <div key={idx} className="flex items-center gap-4 text-xs group avoid-break">
                       <div className="w-16 shrink-0 font-mono">
-                        <div className="font-black text-slate-300 uppercase text-[11px]">
+                        <div className="font-black text-slate-300 uppercase text-[11px] print:text-slate-900">
                           {lang === 'tr' ? 'Boy' : 'Bar'} #{idx + 1}
                         </div>
                       </div>
                       
                       {/* Visual Bar Representation */}
-                      <div className="flex-1 h-9 bg-slate-950 rounded-xl relative overflow-hidden flex border border-slate-800 shadow-inner">
+                      <div className="flex-1 h-9 bg-slate-950 rounded-xl relative overflow-hidden flex border border-slate-800 shadow-inner print:bg-slate-100 print:border-slate-400 print-color-exact">
                         {bar.cuts.map((cut, cIdx) => {
                           const percent = (cut / config.barLength) * 100;
                           return (
                             <div 
                               key={cIdx}
                               style={{ width: `${percent}%` }}
-                              className="h-full bg-indigo-600 border-r border-slate-950 hover:bg-indigo-500 transition-all flex items-center justify-center text-[10px] text-white font-black overflow-hidden whitespace-nowrap"
+                              className="h-full bg-indigo-600 border-r border-white/30 hover:bg-indigo-500 transition-all flex items-center justify-center text-[10px] text-white font-black overflow-hidden whitespace-nowrap print:bg-indigo-600 print:text-white print-color-exact"
                               title={`${cut}mm`}
                             >
                               {cut}
@@ -2713,26 +2842,35 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                           );
                         })}
                         {/* Remaining Waste */}
-                        <div className="flex-1 bg-stripes-red opacity-20"></div>
+                        <div className="flex-1 bg-stripes-red opacity-25 print:opacity-45 print-color-exact"></div>
                       </div>
                       
-                      <div className="w-28 text-right font-mono text-xs text-slate-400 shrink-0 font-bold group-hover:text-indigo-400 transition-colors">
+                      <div className="w-28 text-right font-mono text-xs text-slate-400 shrink-0 font-bold group-hover:text-indigo-400 transition-colors print:text-slate-800">
                         {bar.remaining > 0 ? `${lang === 'tr' ? 'Artık' : 'Left'}: ${bar.remaining}mm` : '0 mm'}
                       </div>
                     </div>
                   ))}
+
+                  <div className="pt-2 border-t border-white/5 flex flex-wrap justify-between gap-2 text-[10px] font-mono text-slate-400 print:border-slate-200 print:text-slate-700">
+                    <span>
+                      {lang === 'tr' ? 'Kullanılan Net Boy:' : 'Net Used Length:'} <strong className="text-slate-200 print:text-slate-950">{(opt.totalUsedLengthMm / 1000).toFixed(2)} m</strong>
+                    </span>
+                    <span>
+                      {lang === 'tr' ? 'Toplam Artık / Fire:' : 'Total Waste / Remnant:'} <strong className="text-rose-400 print:text-rose-700">{(totalWasteMm / 1000).toFixed(2)} m</strong>
+                    </span>
+                  </div>
                 </div>
 
               </div>
-            ))}
+              );
+            })}
           </div>
 
-        </div>
-      )}
+      </div>
 
       {/* VIEW 3: SETTINGS EDITOR */}
       {viewMode === 'settings' && (
-        <div className="space-y-8 animate-in slide-in-from-bottom duration-300">
+        <div className="space-y-8 animate-in slide-in-from-bottom duration-300 print:hidden">
           
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             
@@ -3245,6 +3383,12 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
         .bg-stripes-red {
           background-image: linear-gradient(45deg, #ef4444 25%, transparent 25%, transparent 50%, #ef4444 50%, #ef4444 75%, transparent 75%, transparent);
           background-size: 8px 8px;
+        }
+        @media print {
+          .print-color-exact {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
         }
       `}</style>
 
