@@ -11,6 +11,7 @@ interface OvalPlanSVGProps {
   theme?: 'dark' | 'light';
   compact?: boolean;
   showRawGlassBoxes?: boolean;
+  hideSummaryBar?: boolean;
 }
 
 export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
@@ -22,6 +23,7 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
   theme = 'dark',
   compact = false,
   showRawGlassBoxes = true,
+  hideSummaryBar = false,
 }) => {
   const sol = solveOvalGeometry(spec, productType);
   const isLight = theme === 'light';
@@ -41,9 +43,9 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
   const vbW = 540;
   const vbH = compact ? 310 : 350;
   const padL = compact ? 42 : 52;
-  const padR = compact ? 46 : 74;
-  const padT = compact ? 36 : 52;
-  const padB = compact ? 40 : 54;
+  const padR = compact ? 48 : 82;
+  const padT = compact ? 36 : 54;
+  const padB = compact ? 40 : 56;
 
   const drawW = vbW - padL - padR;
   const drawH = vbH - padT - padB;
@@ -97,12 +99,16 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
   const labelRetract = lang === 'tr' ? 'AÇILIR CAM TAVAN' : 'RETRACTABLE ROOF';
 
   return (
-    <div className="w-full flex flex-col">
+    <div className={`w-full flex flex-col ${hideSummaryBar ? 'h-full justify-center' : ''}`}>
       <svg
         viewBox={`0 0 ${vbW} ${vbH}`}
-        className={`w-full h-auto rounded-xl border ${
-          isLight ? 'bg-white border-slate-200' : 'bg-slate-950/90 border-slate-800'
-        }`}
+        className={
+          hideSummaryBar
+            ? 'w-full h-full max-h-full max-w-full bg-white'
+            : `w-full h-auto rounded-xl border ${
+                isLight ? 'bg-white border-slate-200' : 'bg-slate-950/90 border-slate-800'
+              }`
+        }
         preserveAspectRatio="xMidYMid meet"
       >
         {/* Top CAD headers */}
@@ -110,9 +116,9 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
           <>
             <text
               x={isLeft ? ovalFlatX - aPx / 2 : ovalFlatX + aPx / 2}
-              y={startY - 26}
+              y={startY - 27}
               textAnchor="middle"
-              fontSize="9"
+              fontSize="11"
               fontWeight="800"
               fill={isLight ? '#0369a1' : '#38bdf8'}
               letterSpacing="0.06em"
@@ -122,9 +128,9 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
             {isCombo && (
               <text
                 x={rectX + mainWPx / 2}
-                y={startY - 26}
+                y={startY - 27}
                 textAnchor="middle"
-                fontSize="9"
+                fontSize="11"
                 fontWeight="800"
                 fill={strokePrimary}
                 letterSpacing="0.06em"
@@ -275,9 +281,9 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
         />
         <text
           x={(ovalFlatX + radTargetX) / 2 + (isLeft ? -4 : 4)}
-          y={(cy + radTargetY) / 2 + 8}
+          y={(cy + radTargetY) / 2 + 9}
           textAnchor={isLeft ? 'end' : 'start'}
-          fontSize="8.5"
+          fontSize="10.5"
           fontFamily="monospace"
           fontWeight="700"
           fill={dimText}
@@ -296,7 +302,7 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
             x={(ovalTipX + ovalFlatX) / 2}
             y={startY - 13}
             textAnchor="middle"
-            fontSize="8.5"
+            fontSize="10.5"
             fontFamily="monospace"
             fontWeight="700"
             fill={dimText}
@@ -315,9 +321,9 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
               <line x1={dimX} y1={startY} x2={dimX} y2={startY + scaledD} stroke={dimStroke} strokeWidth={0.9} />
               <text
                 x={dimX + 4}
-                y={cy + 3}
+                y={cy + 4}
                 textAnchor="start"
-                fontSize="8.5"
+                fontSize="10.5"
                 fontFamily="monospace"
                 fontWeight="700"
                 fill={dimText}
@@ -329,7 +335,7 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
                   x={dimX - 6}
                   y={startY - 8}
                   textAnchor="start"
-                  fontSize="10"
+                  fontSize="11.5"
                   fontFamily="monospace"
                   fontWeight="800"
                   fill={strokePrimary}
@@ -342,7 +348,7 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
                   x={dimX - 6}
                   y={startY + scaledD + 16}
                   textAnchor="start"
-                  fontSize="10"
+                  fontSize="11.5"
                   fontFamily="monospace"
                   fontWeight="800"
                   fill={strokePrimary}
@@ -362,9 +368,9 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
             <line x1={rectX} y1={startY + scaledD + 12} x2={rectX + mainWPx} y2={startY + scaledD + 12} stroke={dimStroke} strokeWidth={0.9} />
             <text
               x={rectX + mainWPx / 2}
-              y={startY + scaledD + 24}
+              y={startY + scaledD + 25}
               textAnchor="middle"
-              fontSize="9"
+              fontSize="11"
               fontFamily="monospace"
               fontWeight="700"
               fill={dimText}
@@ -377,9 +383,9 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
         {/* Slice summary footer hint inside SVG */}
         <text
           x={padL}
-          y={vbH - 10}
+          y={vbH - 9}
           textAnchor="start"
-          fontSize="8"
+          fontSize="9.5"
           fontFamily="monospace"
           fill={textMuted}
         >
@@ -390,7 +396,7 @@ export const OvalPlanSVG: React.FC<OvalPlanSVGProps> = ({
       </svg>
 
       {/* Monospace Engineering Metric Readout Bar */}
-      {!compact && (
+      {!compact && !hideSummaryBar && (
         <div
           className={`mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono tabular-nums p-2.5 rounded-xl border ${
             isLight

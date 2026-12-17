@@ -3623,24 +3623,26 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                             <div className="flex flex-col h-full">
                                                 <div className="aspect-[4/3] bg-slate-900 relative flex items-center justify-center p-4 border-b border-slate-700 overflow-hidden print:bg-white print:border-slate-200">
                                                     <div className="w-full h-full flex items-center justify-center">
-                                                        {!item.imageUrl && trapSol && trapSol.isValid && item.trapezoidSpec ? (
+                                                        {trapSol && trapSol.isValid && item.trapezoidSpec ? (
                                                             <TrapezoidPlanSVG
                                                               spec={item.trapezoidSpec}
                                                               productType={item.productType}
                                                               lang={lang}
-                                                              theme="dark"
+                                                              theme={theme}
                                                               compact
                                                             />
-                                                        ) : !item.imageUrl && ovalSol && ovalSol.isValid && item.ovalSpec ? (
+                                                        ) : ovalSol && ovalSol.isValid && item.ovalSpec ? (
                                                             <OvalPlanSVG
                                                               spec={item.ovalSpec}
                                                               productType={item.productType}
                                                               frontHeight={item.frontHeight}
                                                               backHeight={item.backHeight}
                                                               lang={lang}
-                                                              theme="dark"
+                                                              theme={theme}
                                                               compact
                                                             />
+                                                        ) : item.imageUrl ? (
+                                                            <img src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" referrerPolicy="no-referrer" />
                                                         ) : (
                                                             <svg 
                                                                 viewBox="0 0 200 150" 
@@ -4279,9 +4281,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         <div className="flex items-center gap-2">
                                                              {/* Main Image View */}
                                                              <div className="w-56 h-56 print:w-[230px] print:h-[230px] quote-elevation-box bg-white rounded-xl border border-slate-200 p-2 print:p-1.5 flex items-center justify-center shrink-0 relative overflow-hidden shadow-sm" style={{ minWidth: '220px', minHeight: '220px' }}>
-                                                                 {item.imageUrl ? (
-                                                                     <img src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" referrerPolicy="no-referrer" />
-                                                                 ) : trapSol && trapSol.isValid && item.trapezoidSpec ? (
+                                                                 {trapSol && trapSol.isValid && item.trapezoidSpec ? (
                                                                      <TrapezoidPlanSVG
                                                                          spec={item.trapezoidSpec}
                                                                          productType={item.productType}
@@ -4298,7 +4298,10 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                          lang={lang}
                                                                          theme="light"
                                                                          compact={false}
+                                                                         hideSummaryBar
                                                                      />
+                                                                 ) : item.imageUrl ? (
+                                                                     <img src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" referrerPolicy="no-referrer" />
                                                                  ) : (
                                                                      <svg 
                                                                          viewBox="0 0 200 150" 
@@ -4946,6 +4949,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     setShadingFormPrice(previewPrice.finalPrice);
                                                     showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
                                                 }}
+                                                theme={theme}
                                             />
 
                                             {shadingFormGeometryMode === 'rectangle' ? (
@@ -6130,6 +6134,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Price updated from BOM cost.', 'info');
                                                 }}
                                                 compact
+                                                theme={theme}
                                             />
                                             <div className="grid grid-cols-2 gap-2 text-xs">
                                                 {shadingFormGeometryMode === 'rectangle' && (
@@ -8558,6 +8563,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                           setShadingFormPrice(modalPreview.finalPrice);
                           showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
                         }}
+                        theme={theme}
                       />
                     );
                   })()}

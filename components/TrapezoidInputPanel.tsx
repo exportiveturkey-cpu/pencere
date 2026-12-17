@@ -49,6 +49,7 @@ interface TrapezoidInputPanelProps {
   computedSuggestedPrice?: number;
   onApplyBomPrice?: () => void;
   compact?: boolean;
+  theme?: 'dark' | 'light';
 }
 
 export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
@@ -93,6 +94,7 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
   computedSuggestedPrice,
   onApplyBomPrice,
   compact = false,
+  theme = 'dark',
 }) => {
   const spec: TrapezoidSpec = {
     inputMethod,
@@ -308,12 +310,12 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
           </div>
 
           {/* Live CAD Top Plan Preview */}
-          <div className={`${compact ? 'h-40' : 'h-48'} rounded-xl border border-slate-800 overflow-hidden bg-[#0b1120]`}>
+          <div className={`${compact ? 'h-40' : 'h-48'} rounded-xl border overflow-hidden ${theme === 'light' ? 'bg-white border-slate-200' : 'bg-[#0b1120] border-slate-800'}`}>
             <TrapezoidPlanSVG
               spec={spec}
               productType={productType}
               lang={lang}
-              theme="dark"
+              theme={theme}
               compact={compact}
             />
           </div>
@@ -528,7 +530,7 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
               frontHeight={frontHeight}
               backHeight={backHeight}
               lang={lang}
-              theme="dark"
+              theme={theme}
               compact={compact}
             />
           </div>
