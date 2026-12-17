@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { ShadingItem, Language, Project } from '../types';
 import { solveTrapezoidGeometry } from '../services/trapezoidGeometry';
+import { solveOvalGeometry } from '../services/ovalGeometry';
 import { Scissors, FileText, Package, Cpu, Layers, Download, LayoutGrid, Tag, Info, Percent, Wrench, CheckCircle, Settings, RefreshCw, Save, Edit2, DollarSign, TrendingUp, Zap } from 'lucide-react';
 
 interface ShadingBOMAndOptProps {
@@ -97,6 +98,8 @@ export const DEFAULT_PROFILE_WEIGHTS: Record<string, number> = {
   'GLS-GUT-160': 3.6,  // 3.6 kg/m
   'GLS-SASH-100': 3.2, // 3.2 kg/m
   'GLS-RAF-180': 4.6,  // 4.6 kg/m (stepped intermediate winter garden rafter)
+  'GLS-ARC-250': 7.4,  // 7.4 kg/m (curved bent perimeter arc carrier beam)
+  'GLS-MUL-120': 3.4,  // 3.4 kg/m (oval horizontal divider mullion)
   'TRP-INFILL-FRM': 3.2, // 3.2 kg/m (trapezoid infill closure frame)
 };
 
@@ -164,6 +167,11 @@ export const DEFAULT_CONFIG: ShadingConfig = {
     'ACC-ANG-BRK': 42,     // Articulated angled corner hinge bracket set per corner
     'TRP-INFILL-FRM': 28,  // Fixed trapezoid closure trim profile
     'TRP-INFILL-PAN': 95,  // Fixed aluminum/glass trapezoid closure cassette per sqm
+    // Oval / Semi-Circular Winter Garden Wing Additions
+    'GLS-ARC-250': 85,     // Curved perimeter carrier beam per piece/segment
+    'GLS-MUL-120': 32,     // Horizontal oval slice divider mullion per piece
+    'ACC-BEND-ALU': 65,    // Aluminum roll-bending & radius tooling labor per curved meter
+    'ACC-GLS-OVL': 48,     // Oval CNC curved glass waterjet cutting & raw sheet waste surcharge per sqm
     // Add variations for other types
     'RRF-RAIL-200': 48,
     'RRF-BEAM-220': 58,
@@ -204,6 +212,8 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
 
   const isTrapezoid = item.geometryMode === 'trapezoid' && !!item.trapezoidSpec;
   const trapSol = isTrapezoid && item.trapezoidSpec ? solveTrapezoidGeometry(item.trapezoidSpec, type) : null;
+  const isOval = item.geometryMode === 'oval' && !!item.ovalSpec;
+  const ovalSol = isOval && item.ovalSpec ? solveOvalGeometry(item.ovalSpec, type) : null;
   const repeatForQty = (arr: number[]): number[] => Array.from({ length: qty }, () => arr).flat();
 
   if (type === 'bioclimatic-pergola' || type === 'rolling-roof') {
@@ -211,7 +221,130 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
     const prefix = isPergola ? 'PRG' : 'RRF';
     const labelPrefix = isPergola ? 'Pergola' : 'Rolling Roof';
 
-    if (trapSol && trapSol.isValid) {
+    if (ovalSol && ovalSol.isValid) {
+      if (ovalSol.mode === 'combo') {
+        const mw = ovalSol.mainWidthMm;
+        const md = ovalSol.depthMm;
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `${labelPrefix} Ana Bölge Yan Ray Profili`,
+          nameEn: `${labelPrefix} Main Zone Carrier Rail Profile`,
+          code: `${prefix}-RAIL-200`,
+          quantity: 2 * qty,
+          unit: 'pce',
+          dimensions: `${md} mm`,
+          lengths: repeatForQty([md, md])
+        }));
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `${labelPrefix} Ön ve Arka Yük Kirişi`,
+          nameEn: `${labelPrefix} Front & Rear Load Bearing Beam`,
+          code: `${prefix}-BEAM-220`,
+          quantity: 2 * qty,
+          unit: 'pce',
+          dimensions: `${mw} mm`,
+          lengths: repeatForQty([mw, mw])
+        }));
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `${labelPrefix} Taşıyıcı Direk Kolon Profili`,
+          nameEn: `${labelPrefix} Structural Post Pillar Profile`,
+          code: `${prefix}-POST-100`,
+          quantity: (ovalSol.radiusXMm >= 1500 ? 5 : 4) * qty,
+          unit: 'pce',
+          dimensions: `${h} mm`,
+          lengths: repeatForQty(Array(ovalSol.radiusXMm >= 1500 ? 5 : 4).fill(h))
+        }));
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `${labelPrefix} Drenaj Oluk Profili`,
+          nameEn: `${labelPrefix} Drainage Gutter Profile`,
+          code: `${prefix}-GUT-150`,
+          quantity: 2 * qty,
+          unit: 'pce',
+          dimensions: `${mw} mm`,
+          lengths: repeatForQty([mw, mw])
+        }));
+        const louverSpacing = isPergola ? 250 : 280;
+        const louverCount = Math.max(4, Math.ceil(md / louverSpacing));
+        const louverLen = Math.max(300, mw - 80);
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: isPergola ? 'Motorlu Bioklimatik Lamel Profili' : 'Motorlu Rolling Roof Lamel Profili',
+          nameEn: isPergola ? 'Motorized Bioclimatic Louvers' : 'Motorized Rolling Louvers',
+          code: `${prefix}-LVR-180`,
+          quantity: louverCount * qty,
+          unit: 'pce',
+          dimensions: `${louverLen} mm`,
+          lengths: repeatForQty(Array(louverCount).fill(louverLen))
+        }));
+        materials.push(applyOverrides({
+          category: 'motor',
+          nameTr: `${config.motorBrand} RTS Bioklimatik Pivot Motor Seti`,
+          nameEn: `${config.motorBrand} RTS Bioclimatic Pivot Motor Set`,
+          code: `MOT-${prefix}-DRV`,
+          quantity: 1 * qty,
+          unit: 'pce'
+        }));
+      }
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `Oval Ek Bükümlü Alüminyum Çevre Kirişi (R${ovalSol.radiusXMm})`,
+        nameEn: `Oval Wing Roll-Bent Aluminum Arc Beam (R${ovalSol.radiusXMm})`,
+        code: 'GLS-ARC-250',
+        quantity: 1 * qty,
+        unit: 'pce',
+        dimensions: `${ovalSol.arcLengthMm} mm`,
+        lengths: repeatForQty([ovalSol.arcLengthMm])
+      }));
+      if (ovalSol.intermediateMullionsMm.length > 0) {
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `Oval Sabit Kanat Yatay Cam Bölme Kayıt Profili (${ovalSol.intermediateMullionsMm.length} Adet)`,
+          nameEn: `Oval Wing Horizontal Glass Divider Mullion (${ovalSol.intermediateMullionsMm.length} Pcs)`,
+          code: 'GLS-MUL-120',
+          quantity: ovalSol.intermediateMullionsMm.length * qty,
+          unit: 'pce',
+          dimensions: `${ovalSol.intermediateMullionsMm.join(' / ')} mm`,
+          lengths: repeatForQty(ovalSol.intermediateMullionsMm)
+        }));
+      }
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `Alüminyum Profil Yarıçaplı Silindir Büküm İşçiliği (R${ovalSol.radiusXMm})`,
+        nameEn: `Aluminum Profile Radius Roll-Bending Labor (R${ovalSol.radiusXMm})`,
+        code: 'ACC-BEND-ALU',
+        quantity: Math.round(ovalSol.arcLengthM * qty * 100) / 100,
+        unit: 'meter',
+        dimensions: `${ovalSol.arcLengthM.toFixed(2)} m`
+      }));
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `Oval Sabit Kısım Lamine Temperli Cam (${ovalSol.slices.length} Dilim CNC)`,
+        nameEn: `Oval Wing Laminated Tempered Glass (${ovalSol.slices.length}-Slice CNC)`,
+        code: 'ACC-GLS-LAM',
+        quantity: ovalSol.slices.length * qty,
+        unit: 'pce',
+        dimensions: `Net ${ovalSol.ovalNetAreaSqm.toFixed(2)} m² | Ham ${ovalSol.ovalRawGlassAreaSqm.toFixed(2)} m²`
+      }));
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `Oval CNC Yay Cam Kesim & Ham Plaka Fire Farkı (+%${ovalSol.ovalWasteRatioPct})`,
+        nameEn: `Oval CNC Curved Glass Cutting & Raw Envelope Surcharge (+${ovalSol.ovalWasteRatioPct}%)`,
+        code: 'ACC-GLS-OVL',
+        quantity: Math.round(ovalSol.ovalRawGlassAreaSqm * qty * 100) / 100,
+        unit: 'sqm',
+        dimensions: `${ovalSol.ovalRawGlassAreaSqm.toFixed(2)} m² Ham`
+      }));
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `${labelPrefix} Paslanmaz Çelik Vida ve Mekanik Bağlantı Seti`,
+        nameEn: `${labelPrefix} Stainless Steel Bolts & Hardware Connection Kit`,
+        code: `ACC-${prefix}-KIT`,
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+    } else if (trapSol && trapSol.isValid) {
       const sideLengths = [trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC];
       const beamLengths = [trapSol.edgesMm.rearAB, trapSol.edgesMm.frontCD];
 
@@ -739,10 +872,204 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       unit: 'pce'
     }));
 
-  } else if (type === 'retractable-glass' || (trapSol && trapSol.isValid)) {
+  } else if (type === 'retractable-glass' || (trapSol && trapSol.isValid) || (ovalSol && ovalSol.isValid)) {
     const isCustomFixedRoof = type !== 'retractable-glass';
 
-    if (trapSol && trapSol.isValid) {
+    if (ovalSol && ovalSol.isValid) {
+      const sliceCount = ovalSol.slices.length;
+      if (ovalSol.mode === 'combo') {
+        const mw = ovalSol.mainWidthMm;
+        const md = ovalSol.depthMm;
+        const bayCount = ovalSol.mainBayCount;
+        const bayW = Math.round(mw / bayCount);
+        const postCount = ovalSol.radiusXMm >= 1500 ? 5 : 4;
+
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: 'Hareketli Cam Tavan Sol / Sağ Taşıyıcı Ray Profili',
+          nameEn: 'Retractable Glass Roof Left / Right Carrier Rail',
+          code: 'GLS-RAIL-220',
+          quantity: 2 * qty,
+          unit: 'pce',
+          dimensions: `${md} mm`,
+          lengths: repeatForQty([md, md])
+        }));
+
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: 'Arka Duvar ve Ön Taşıyıcı Çelik Takviyeli Kiriş',
+          nameEn: 'Rear Wall & Front Steel-Reinforced Carrier Beam',
+          code: 'GLS-BEAM-250',
+          quantity: 2 * qty,
+          unit: 'pce',
+          dimensions: `${mw} mm`,
+          lengths: repeatForQty([mw, mw])
+        }));
+
+        if (bayCount > 1) {
+          materials.push(applyOverrides({
+            category: 'profile',
+            nameTr: `Bölme Ara Taşıyıcı Mertek Rayı (${bayCount - 1} Adet · ${bayCount} Modül)`,
+            nameEn: `Intermediate Bay Rafter Rail (${bayCount - 1} Pcs · ${bayCount} Bays)`,
+            code: 'GLS-RAF-180',
+            quantity: (bayCount - 1) * qty,
+            unit: 'pce',
+            dimensions: `${md} mm`,
+            lengths: repeatForQty(Array(bayCount - 1).fill(md))
+          }));
+        }
+
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `Taşıyıcı Dikme Kolon Profili (${postCount} Adet · Flanşlı)`,
+          nameEn: `Structural Post Pillar Profile (${postCount} Pcs · With Flange)`,
+          code: 'GLS-POST-120',
+          quantity: postCount * qty,
+          unit: 'pce',
+          dimensions: `${h} mm`,
+          lengths: repeatForQty(Array(postCount).fill(h))
+        }));
+
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: 'Ön Gizli Drenaj ve Su Tahliye Oluk Profili',
+          nameEn: 'Front Concealed Gutter & Drainage Profile',
+          code: 'GLS-GUT-160',
+          quantity: 1 * qty,
+          unit: 'pce',
+          dimensions: `${mw} mm`,
+          lengths: repeatForQty([mw])
+        }));
+
+        const transomCount = bayCount * sliceCount;
+        const transomLen = Math.max(250, bayW - 40);
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `Teleskobik Cam Panel Kanat Baza Profili (${bayCount} Modül × ${sliceCount} Sıra)`,
+          nameEn: `Telescopic Glass Panel Sash Clamping Profile (${bayCount} Bays × ${sliceCount} Tiers)`,
+          code: 'GLS-SASH-100',
+          quantity: transomCount * qty,
+          unit: 'pce',
+          dimensions: `${transomLen} mm`,
+          lengths: repeatForQty(Array(transomCount).fill(transomLen))
+        }));
+
+        if (!isCustomFixedRoof) {
+          materials.push(applyOverrides({
+            category: 'motor',
+            nameTr: `${config.motorBrand} Ağır Hizmet Teleskobik Cam Tavan Motor & Zincir Sürücü Kiti`,
+            nameEn: `${config.motorBrand} Heavy Duty Retractable Glass Roof Motor & Chain Driver Kit`,
+            code: 'MOT-GLS-ROOF',
+            quantity: 1 * qty,
+            unit: 'pce'
+          }));
+        }
+      } else {
+        // Standalone Fixed Oval Wing supports
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: 'Oval Sabit Kış Bahçesi Duvar/Bağlantı Taşıyıcı Kirişi',
+          nameEn: 'Standalone Oval Wing Wall/Junction Carrier Beam',
+          code: 'GLS-BEAM-250',
+          quantity: 1 * qty,
+          unit: 'pce',
+          dimensions: `${ovalSol.depthMm} mm`,
+          lengths: repeatForQty([ovalSol.depthMm])
+        }));
+
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: 'Taşıyıcı Dikme Kolon Profili (Flanşlı)',
+          nameEn: 'Structural Post Pillar Profile (With Base Flange)',
+          code: 'GLS-POST-120',
+          quantity: 2 * qty,
+          unit: 'pce',
+          dimensions: `${h} mm`,
+          lengths: repeatForQty([h, h])
+        }));
+
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: 'Oval Yay Çevre Gizli Drenaj Oluk Profili',
+          nameEn: 'Oval Arc Perimeter Concealed Gutter Profile',
+          code: 'GLS-GUT-160',
+          quantity: 1 * qty,
+          unit: 'pce',
+          dimensions: `${ovalSol.arcLengthMm} mm`,
+          lengths: repeatForQty([ovalSol.arcLengthMm])
+        }));
+      }
+
+      // Common Oval Wing BOM (Combo & Standalone)
+      materials.push(applyOverrides({
+        category: 'profile',
+        nameTr: `Bükümlü Oval Çevre Taşıyıcı Kiriş Profili (R${ovalSol.radiusXMm})`,
+        nameEn: `Roll-Bent Curved Perimeter Arc Beam Profile (R${ovalSol.radiusXMm})`,
+        code: 'GLS-ARC-250',
+        quantity: 1 * qty,
+        unit: 'pce',
+        dimensions: `${ovalSol.arcLengthMm} mm (${ovalSol.arcLengthM.toFixed(2)} m)`,
+        lengths: repeatForQty([ovalSol.arcLengthMm])
+      }));
+
+      if (ovalSol.intermediateMullionsMm.length > 0) {
+        materials.push(applyOverrides({
+          category: 'profile',
+          nameTr: `Oval Sabit Kısım Yatay Ara Bölme Kayıt Profili (${ovalSol.intermediateMullionsMm.length} Adet)`,
+          nameEn: `Oval Wing Horizontal Divider Mullion Profile (${ovalSol.intermediateMullionsMm.length} Pcs)`,
+          code: 'GLS-MUL-120',
+          quantity: ovalSol.intermediateMullionsMm.length * qty,
+          unit: 'pce',
+          dimensions: `${ovalSol.intermediateMullionsMm.join(' / ')} mm`,
+          lengths: repeatForQty(ovalSol.intermediateMullionsMm)
+        }));
+      }
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `Alüminyum Profil Yarıçaplı Silindir Büküm İşçiliği (R${ovalSol.radiusXMm})`,
+        nameEn: `Aluminum Profile Radius Roll-Bending & Tooling Labor (R${ovalSol.radiusXMm})`,
+        code: 'ACC-BEND-ALU',
+        quantity: Math.round(ovalSol.arcLengthM * qty * 100) / 100,
+        unit: 'meter',
+        dimensions: `${ovalSol.arcLengthM.toFixed(2)} m`
+      }));
+
+      const totalGlassPanes =
+        (ovalSol.mode === 'combo' ? ovalSol.mainBayCount * sliceCount : 0) + sliceCount;
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: ovalSol.mode === 'combo'
+          ? `4+4 Lamine Temperli Cam Paketi (${ovalSol.mainBayCount * sliceCount} Açılır + ${sliceCount} Oval CNC Dilim)`
+          : `4+4 Lamine Temperli Oval CNC Cam Paketi (${sliceCount} Dilim)`,
+        nameEn: ovalSol.mode === 'combo'
+          ? `4+4 Laminated Tempered Glass Pack (${ovalSol.mainBayCount * sliceCount} Retractable + ${sliceCount} Oval CNC)`
+          : `4+4 Laminated Tempered Oval CNC Glass Pack (${sliceCount} Slices)`,
+        code: 'ACC-GLS-LAM',
+        quantity: totalGlassPanes * qty,
+        unit: 'pce',
+        dimensions: `Net ${ovalSol.totalNetAreaSqm.toFixed(2)} m² | Oval Ham ${ovalSol.ovalRawGlassAreaSqm.toFixed(2)} m²`
+      }));
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: `Oval CNC Kavisli Cam Kesim & Ham Plaka Fire Farkı (+%${ovalSol.ovalWasteRatioPct})`,
+        nameEn: `Oval CNC Curved Glass Cutting & Raw Sheet Waste Surcharge (+${ovalSol.ovalWasteRatioPct}%)`,
+        code: 'ACC-GLS-OVL',
+        quantity: Math.round(ovalSol.ovalRawGlassAreaSqm * qty * 100) / 100,
+        unit: 'sqm',
+        dimensions: `${ovalSol.ovalRawGlassAreaSqm.toFixed(2)} m² Ham`
+      }));
+
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: 'EPDM Kauçuk Fitil, Paslanmaz Rulman ve Oval Bağlantı Kiti',
+        nameEn: 'EPDM Rubber Gaskets, Stainless Bearings & Oval Hardware Kit',
+        code: 'ACC-GLS-KIT',
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+    } else if (trapSol && trapSol.isValid) {
       const sideLengths = [trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC];
       const beamLengths = [trapSol.edgesMm.rearAB, trapSol.edgesMm.frontCD];
 
@@ -973,6 +1300,17 @@ export interface TrapezoidPriceSummary {
   hybridInfillSqm?: number;
 }
 
+export interface OvalPriceSummary {
+  mode: 'combo' | 'standalone';
+  netOvalAreaSqm: number;
+  rawOvalGlassAreaSqm: number;
+  wasteRatioPct: number;
+  totalNetAreaSqm: number;
+  arcLengthMm: number;
+  sliceCount: number;
+  intermediateMullionsMm: number[];
+}
+
 export const calculateShadingItemPrice = (
   item: ShadingItem,
   config: ShadingConfig
@@ -981,6 +1319,7 @@ export const calculateShadingItemPrice = (
   totalCost: number;
   materials: { name: string; code: string; qty: number; unit: string; cost: number; total: number; isWeightBased?: boolean; weight?: number; lenMeters?: number }[];
   trapezoidSummary?: TrapezoidPriceSummary;
+  ovalSummary?: OvalPriceSummary;
 } => {
   const singleItem = { ...item, quantity: 1 };
   const materials = getShadingItemBOM(singleItem, config);
@@ -1067,11 +1406,29 @@ export const calculateShadingItemPrice = (
     }
   }
   
+  let ovalSummary: OvalPriceSummary | undefined;
+  if (item.geometryMode === 'oval' && item.ovalSpec) {
+    const oSol = solveOvalGeometry(item.ovalSpec, item.productType);
+    if (oSol.isValid) {
+      ovalSummary = {
+        mode: oSol.mode,
+        netOvalAreaSqm: oSol.ovalNetAreaSqm,
+        rawOvalGlassAreaSqm: oSol.ovalRawGlassAreaSqm,
+        wasteRatioPct: oSol.ovalWasteRatioPct,
+        totalNetAreaSqm: oSol.totalNetAreaSqm,
+        arcLengthMm: oSol.arcLengthMm,
+        sliceCount: oSol.slices.length,
+        intermediateMullionsMm: oSol.intermediateMullionsMm,
+      };
+    }
+  }
+  
   return {
     finalPrice: Math.round(finalPrice),
     totalCost: Math.round(totalCost),
     materials: breakDown,
     trapezoidSummary,
+    ovalSummary,
   };
 };
 
@@ -2153,15 +2510,20 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                 const trapSummary = item.geometryMode === 'trapezoid' && item.trapezoidSpec
                   ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
                   : null;
+                const ovalSummary = item.geometryMode === 'oval' && item.ovalSpec
+                  ? solveOvalGeometry(item.ovalSpec, item.productType)
+                  : null;
                 return (
                 <div key={idx} className="bg-slate-900/40 border border-slate-850 rounded-2xl p-5 space-y-4">
                   <div className="flex justify-between items-start border-b border-white/5 pb-2.5">
                     <div>
                       <h4 className="font-bold text-white text-xs">{item.name}</h4>
                       <p className="text-[10px] text-slate-500 font-mono tabular-nums mt-0.5">
-                        {trapSummary && trapSummary.isValid
-                          ? `${trapSummary.edgesMm.rearAB}/${trapSummary.edgesMm.frontCD} × ${trapSummary.edgesMm.leftDA}/${trapSummary.edgesMm.rightBC} mm • Net ${trapSummary.netAreaSqm.toFixed(2)} m² • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
-                          : `${item.width}×${item.height}×${item.depth} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
+                        {ovalSummary && ovalSummary.isValid
+                          ? `${ovalSummary.mode === 'combo' ? `${ovalSummary.mainWidthMm}+R${ovalSummary.radiusXMm}` : `R${ovalSummary.radiusXMm}`} × ${ovalSummary.depthMm} mm • Net ${ovalSummary.totalNetAreaSqm.toFixed(2)} m² • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                          : trapSummary && trapSummary.isValid
+                            ? `${trapSummary.edgesMm.rearAB}/${trapSummary.edgesMm.frontCD} × ${trapSummary.edgesMm.leftDA}/${trapSummary.edgesMm.rightBC} mm • Net ${trapSummary.netAreaSqm.toFixed(2)} m² • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                            : `${item.width}×${item.height}×${item.depth} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
                       </p>
                       {trapSummary && trapSummary.isValid && (
                         <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5">
@@ -2170,11 +2532,20 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                             : `Angles: ${trapSummary.anglesDeg.A}° / ${trapSummary.anglesDeg.B}° / ${trapSummary.anglesDeg.C}° / ${trapSummary.anglesDeg.D}° · Rafters: ${trapSummary.allRaftersMm.join(' / ')} mm`}
                         </p>
                       )}
+                      {ovalSummary && ovalSummary.isValid && (
+                        <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5">
+                          {lang === 'tr'
+                            ? `Yay: ${ovalSummary.arcLengthM.toFixed(2)} m · ${ovalSummary.slices.length} Dilim CNC Ham Cam: ${ovalSummary.ovalRawGlassAreaSqm.toFixed(2)} m² (+%${ovalSummary.ovalWasteRatioPct})`
+                            : `Arc: ${ovalSummary.arcLengthM.toFixed(2)} m · ${ovalSummary.slices.length}-Slice CNC Raw: ${ovalSummary.ovalRawGlassAreaSqm.toFixed(2)} m² (+${ovalSummary.ovalWasteRatioPct}%)`}
+                        </p>
+                      )}
                     </div>
                     <span className="text-[9px] bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded uppercase font-black font-mono">
-                      {item.geometryMode === 'trapezoid'
-                        ? (lang === 'tr' ? 'YAMUK / AÇILI' : 'TRAPEZOID')
-                        : item.productType.replace('-', ' ')}
+                      {item.geometryMode === 'oval'
+                        ? (lang === 'tr' ? 'OVAL / YARIM DAİRE' : 'OVAL WING')
+                        : item.geometryMode === 'trapezoid'
+                          ? (lang === 'tr' ? 'YAMUK / AÇILI' : 'TRAPEZOID')
+                          : item.productType.replace('-', ' ')}
                     </span>
                   </div>
 

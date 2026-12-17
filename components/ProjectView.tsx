@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { Project, Unit, ProfileSystem, Language, Accessory, WindowNode, MachineConfig, Customer, ShadingItem, TrapezoidInputMethod, TrapezoidSpec, isDoorUnit, ProfileBarConfig } from '../types';
+import { Project, Unit, ProfileSystem, Language, Accessory, WindowNode, MachineConfig, Customer, ShadingItem, TrapezoidInputMethod, TrapezoidSpec, OvalMode, OvalSpec, OvalWingSide, isDoorUnit, ProfileBarConfig } from '../types';
 import { ArrowLeft, Edit2, Plus, Trash2, Printer, Sparkles, FileText, Loader2, Save, Layers, Wrench, Cpu, Download, Box, BoxSelect, LayoutGrid, Scissors, Droplets, AlertCircle, Globe, Image as ImageIcon, ScanSearch, Ruler, Maximize2, FileCheck, DollarSign, Package, ChevronDown, Sun, Moon, Share2, ClipboardCheck, Sliders, Eye, Upload, Trash, Wand2, Brain, Palette, MessageSquare, Move, ExternalLink, CheckCircle2, PlusCircle, RefreshCw, Copy, X } from 'lucide-react';
 import { t } from '../translations';
 import Visualizer, { getViewBoxWithDimensions } from './Visualizer';
@@ -8,7 +8,9 @@ import OptimizationReport from './OptimizationReport';
 import CuttingList from './CuttingList';
 import { ShadingBOMAndOpt, calculateShadingItemPrice, DEFAULT_CONFIG, DEFAULT_PROFILE_WEIGHTS } from './ShadingBOMAndOpt';
 import { solveTrapezoidGeometry } from '../services/trapezoidGeometry';
+import { solveOvalGeometry } from '../services/ovalGeometry';
 import { TrapezoidPlanSVG } from './TrapezoidPlanSVG';
+import { OvalPlanSVG } from './OvalPlanSVG';
 import { TrapezoidInputPanel } from './TrapezoidInputPanel';
 import { GLASS_TYPES, COLOR_GROUPS, PROFILE_SYSTEMS } from '../constants';
 import { analyzeDrawing, generateSalesPitch, analyzeShadingImage, ShadingAnalysisResult } from '../services/geminiService';
@@ -1194,8 +1196,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   const [shadingFormColor, setShadingFormColor] = useState(() => lang === 'tr' ? 'RAL 7016 Antrasit Gri' : 'RAL 7016 Anthracite Grey');
   const [shadingFormNotes, setShadingFormNotes] = useState('');
 
-  // Trapezoid / Angled Winter Garden & Pergola States
-  const [shadingFormGeometryMode, setShadingFormGeometryMode] = useState<'rectangle' | 'trapezoid'>('rectangle');
+  // Trapezoid & Oval Winter Garden / Pergola Geometry States
+  const [shadingFormGeometryMode, setShadingFormGeometryMode] = useState<'rectangle' | 'trapezoid' | 'oval'>('rectangle');
   const [shadingFormTrapMethod, setShadingFormTrapMethod] = useState<TrapezoidInputMethod>('sides-diagonal');
   const [shadingFormRearWidth, setShadingFormRearWidth] = useState(4500);
   const [shadingFormFrontWidth, setShadingFormFrontWidth] = useState(5100);
@@ -1204,6 +1206,15 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   const [shadingFormDiagonalAC, setShadingFormDiagonalAC] = useState(6450);
   const [shadingFormFrontShiftMm, setShadingFormFrontShiftMm] = useState(0);
   const [shadingFormBayCount, setShadingFormBayCount] = useState(5);
+
+  // Oval / Semi-Circular Wing States (pre-seeded to match standard customer winter garden wing dimensions)
+  const [shadingFormOvalMode, setShadingFormOvalMode] = useState<OvalMode>('combo');
+  const [shadingFormOvalWingSide, setShadingFormOvalWingSide] = useState<OvalWingSide>('left');
+  const [shadingFormOvalMainWidth, setShadingFormOvalMainWidth] = useState(6000);
+  const [shadingFormOvalDepth, setShadingFormOvalDepth] = useState(4000);
+  const [shadingFormOvalMainBays, setShadingFormOvalMainBays] = useState(6);
+  const [shadingFormOvalProjection, setShadingFormOvalProjection] = useState(2000);
+  const [shadingFormOvalSlices, setShadingFormOvalSlices] = useState(3);
 
   const activeTrapezoidSpec: TrapezoidSpec = useMemo(() => ({
     inputMethod: shadingFormTrapMethod,
@@ -1225,14 +1236,43 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     shadingFormBayCount,
   ]);
 
+  const activeOvalSpec: OvalSpec = useMemo(() => ({
+    mode: shadingFormOvalMode,
+    wingSide: shadingFormOvalWingSide,
+    mainWidthMm: shadingFormOvalMainWidth,
+    depthMm: shadingFormOvalDepth,
+    mainBayCount: shadingFormOvalMainBays,
+    ovalProjectionMm: shadingFormOvalProjection,
+    sliceCount: shadingFormOvalSlices,
+  }), [
+    shadingFormOvalMode,
+    shadingFormOvalWingSide,
+    shadingFormOvalMainWidth,
+    shadingFormOvalDepth,
+    shadingFormOvalMainBays,
+    shadingFormOvalProjection,
+    shadingFormOvalSlices,
+  ]);
+
   const computeShadingPreviewForProduct = useCallback((productTypeId: string) => {
     const trapSol = shadingFormGeometryMode === 'trapezoid'
       ? solveTrapezoidGeometry(activeTrapezoidSpec, productTypeId)
       : null;
-    const effWidth = trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : shadingFormWidth;
-    const effDepth = trapSol && trapSol.isValid
-      ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC)
-      : shadingFormDepth;
+    const ovalSol = shadingFormGeometryMode === 'oval'
+      ? solveOvalGeometry(activeOvalSpec, productTypeId)
+      : null;
+    const effWidth =
+      trapSol && trapSol.isValid
+        ? trapSol.edgesMm.rearAB
+        : ovalSol && ovalSol.isValid
+          ? ovalSol.totalWidthMm
+          : shadingFormWidth;
+    const effDepth =
+      trapSol && trapSol.isValid
+        ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC)
+        : ovalSol && ovalSol.isValid
+          ? ovalSol.depthMm
+          : shadingFormDepth;
     const previewItem: ShadingItem = {
       id: 'preview',
       productType: productTypeId,
@@ -1244,6 +1284,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
       backHeight: shadingFormBackHeight,
       geometryMode: shadingFormGeometryMode,
       trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? activeTrapezoidSpec : undefined,
+      ovalSpec: shadingFormGeometryMode === 'oval' ? activeOvalSpec : undefined,
       quantity: 1,
       unitPrice: shadingFormPrice,
       color: shadingFormColor,
@@ -1252,6 +1293,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   }, [
     shadingFormGeometryMode,
     activeTrapezoidSpec,
+    activeOvalSpec,
     shadingFormWidth,
     shadingFormDepth,
     shadingFormHeight,
@@ -1291,6 +1333,15 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
       setShadingFormDiagonalAC(item.trapezoidSpec.diagonalAC || 6000);
       setShadingFormFrontShiftMm(item.trapezoidSpec.frontShiftMm || 0);
       setShadingFormBayCount(item.trapezoidSpec.bayCount || 5);
+    } else if (item.geometryMode === 'oval' && item.ovalSpec) {
+      setShadingFormGeometryMode('oval');
+      setShadingFormOvalMode(item.ovalSpec.mode || 'combo');
+      setShadingFormOvalWingSide(item.ovalSpec.wingSide || 'left');
+      setShadingFormOvalMainWidth(item.ovalSpec.mainWidthMm || 6000);
+      setShadingFormOvalDepth(item.ovalSpec.depthMm || item.depth || 4000);
+      setShadingFormOvalMainBays(item.ovalSpec.mainBayCount || 6);
+      setShadingFormOvalProjection(item.ovalSpec.ovalProjectionMm || 2000);
+      setShadingFormOvalSlices(item.ovalSpec.sliceCount || 3);
     } else {
       setShadingFormGeometryMode('rectangle');
     }
@@ -1506,6 +1557,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     let effWidth = shadingFormWidth;
     let effDepth = shadingFormDepth;
     let effSpec: TrapezoidSpec | undefined;
+    let effOvalSpec: OvalSpec | undefined;
 
     if (shadingFormGeometryMode === 'trapezoid') {
       const sol = solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct);
@@ -1520,6 +1572,19 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
       effWidth = sol.edgesMm.rearAB;
       effDepth = Math.max(sol.edgesMm.leftDA, sol.edgesMm.rightBC);
       effSpec = { ...activeTrapezoidSpec };
+    } else if (shadingFormGeometryMode === 'oval') {
+      const oSol = solveOvalGeometry(activeOvalSpec, shadingFormProduct);
+      if (!oSol.isValid) {
+        showToast(
+          (lang === 'tr' ? oSol.validationErrorTr : oSol.validationErrorEn) ||
+            (lang === 'tr' ? 'Geçersiz oval ölçüsü.' : 'Invalid oval geometry.'),
+          'error'
+        );
+        return;
+      }
+      effWidth = oSol.totalWidthMm;
+      effDepth = oSol.depthMm;
+      effOvalSpec = { ...activeOvalSpec };
     } else if (shadingFormWidth <= 0 || shadingFormHeight <= 0 || shadingFormQty < 1) {
       showToast(
         lang === 'tr' ? 'Lütfen geçerli genişlik, yükseklik ve adet girin.' : 'Please enter valid width, height, and quantity.',
@@ -1540,6 +1605,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
         backHeight: shadingFormBackHeight,
         geometryMode: shadingFormGeometryMode,
         trapezoidSpec: effSpec,
+        ovalSpec: effOvalSpec,
         quantity: Math.max(1, shadingFormQty),
         unitPrice: shadingFormPrice,
         color: shadingFormColor,
@@ -1564,6 +1630,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
         backHeight: shadingFormBackHeight,
         geometryMode: shadingFormGeometryMode,
         trapezoidSpec: effSpec,
+        ovalSpec: effOvalSpec,
         quantity: Math.max(1, shadingFormQty),
         unitPrice: shadingFormPrice,
         color: shadingFormColor,
@@ -3548,6 +3615,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                     const trapSol = item.geometryMode === 'trapezoid' && item.trapezoidSpec
                                       ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
                                       : null;
+                                    const ovalSol = item.geometryMode === 'oval' && item.ovalSpec
+                                      ? solveOvalGeometry(item.ovalSpec, item.productType)
+                                      : null;
                                     return (
                                         <div key={item.id} className="bg-slate-800 border border-slate-700 rounded-[1.5rem] overflow-hidden group hover:border-indigo-500/50 transition-all flex flex-col shadow-sm relative avoid-break print:bg-white print:border-slate-200">
                                             <div className="flex flex-col h-full">
@@ -3557,6 +3627,16 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                             <TrapezoidPlanSVG
                                                               spec={item.trapezoidSpec}
                                                               productType={item.productType}
+                                                              lang={lang}
+                                                              theme="dark"
+                                                              compact
+                                                            />
+                                                        ) : !item.imageUrl && ovalSol && ovalSol.isValid && item.ovalSpec ? (
+                                                            <OvalPlanSVG
+                                                              spec={item.ovalSpec}
+                                                              productType={item.productType}
+                                                              frontHeight={item.frontHeight}
+                                                              backHeight={item.backHeight}
                                                               lang={lang}
                                                               theme="dark"
                                                               compact
@@ -3607,13 +3687,39 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                         {lang === 'tr' ? 'YAMUK / AÇILI' : 'TRAPEZOID'}
                                                                     </span>
                                                                 )}
+                                                                {ovalSol && ovalSol.isValid && (
+                                                                    <span className="text-[9px] bg-sky-500/10 text-sky-400 px-1.5 py-0.5 rounded border border-sky-500/20 font-mono font-bold uppercase tracking-tight print:text-sky-700 print:bg-sky-50 print:border-sky-200">
+                                                                        {lang === 'tr' ? 'OVAL / YARIM DAİRE' : 'OVAL WING'}
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         </div>
                                                         <span className="text-emerald-400 font-mono font-bold text-sm print:text-emerald-700 shrink-0">
                                                             {currencySymbol}{(item.unitPrice * (item.quantity || 1)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </span>
                                                     </div>
-                                                    {trapSol && trapSol.isValid ? (
+                                                    {ovalSol && ovalSol.isValid ? (
+                                                        <div className="grid grid-cols-2 gap-1.5 font-mono tabular-nums">
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Ölçü (Ana+R / Der.)' : 'Dims (Main+R / D)'}</label>
+                                                                <div className="text-white font-bold text-[11px] print:text-black">
+                                                                    {ovalSol.mode === 'combo' ? `${ovalSol.mainWidthMm}+R${ovalSol.radiusXMm}` : `R${ovalSol.radiusXMm}`} × {ovalSol.depthMm} mm
+                                                                </div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Yay / CNC Dilim' : 'Arc / Slices'}</label>
+                                                                <div className="text-white font-bold text-[11px] print:text-black">{ovalSol.arcLengthM.toFixed(2)} m · {ovalSol.slices.length} {lang === 'tr' ? 'Dilim' : 'Sl.'}</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Toplam Net Alan' : 'Total Net Area'}</label>
+                                                                <div className="text-sky-400 font-bold text-[11px] print:text-sky-700">{ovalSol.totalNetAreaSqm.toFixed(2)} m²</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Oval CNC Ham Cam' : 'Oval CNC Raw'}</label>
+                                                                <div className="text-amber-300 font-bold text-[11px] print:text-amber-700">{ovalSol.ovalRawGlassAreaSqm.toFixed(2)} m²</div>
+                                                            </div>
+                                                        </div>
+                                                    ) : trapSol && trapSol.isValid ? (
                                                         <div className="grid grid-cols-2 gap-1.5 font-mono tabular-nums">
                                                             <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
                                                                 <label className="block text-[8px] font-sans text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Arka / Ön' : 'Rear / Front'}</label>
@@ -4160,6 +4266,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                         const trapSol = item.geometryMode === 'trapezoid' && item.trapezoidSpec
                                           ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
                                           : null;
+                                        const ovalSol = item.geometryMode === 'oval' && item.ovalSpec
+                                          ? solveOvalGeometry(item.ovalSpec, item.productType)
+                                          : null;
 
                                         return (
                                             <tr key={item.id} className="border-b border-slate-100 group print:break-inside-avoid">
@@ -4176,6 +4285,16 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                      <TrapezoidPlanSVG
                                                                          spec={item.trapezoidSpec}
                                                                          productType={item.productType}
+                                                                         lang={lang}
+                                                                         theme="light"
+                                                                         compact={false}
+                                                                     />
+                                                                 ) : ovalSol && ovalSol.isValid && item.ovalSpec ? (
+                                                                     <OvalPlanSVG
+                                                                         spec={item.ovalSpec}
+                                                                         productType={item.productType}
+                                                                         frontHeight={item.frontHeight}
+                                                                         backHeight={item.backHeight}
                                                                          lang={lang}
                                                                          theme="light"
                                                                          compact={false}
@@ -4220,7 +4339,11 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                       ? (lang === 'tr'
                                                                           ? `YAMUK PLAN · A:${trapSol.anglesDeg.A}° B:${trapSol.anglesDeg.B}° C:${trapSol.anglesDeg.C}° D:${trapSol.anglesDeg.D}°`
                                                                           : `TRAPEZOID PLAN · A:${trapSol.anglesDeg.A}° B:${trapSol.anglesDeg.B}° C:${trapSol.anglesDeg.C}° D:${trapSol.anglesDeg.D}°`)
-                                                                      : (lang === 'tr' ? 'PLAN KESİTİ' : 'PLAN SECTION')}
+                                                                      : ovalSol && ovalSol.isValid
+                                                                        ? (lang === 'tr'
+                                                                            ? `OVAL PLAN · R${ovalSol.radiusXMm} · ${ovalSol.slices.length} DİLİM · YAY ${ovalSol.arcLengthM.toFixed(2)}m`
+                                                                            : `OVAL PLAN · R${ovalSol.radiusXMm} · ${ovalSol.slices.length} SLICES · ARC ${ovalSol.arcLengthM.toFixed(2)}m`)
+                                                                        : (lang === 'tr' ? 'PLAN KESİTİ' : 'PLAN SECTION')}
                                                                 </div>
                                                             )}
                                                         </div>
@@ -4238,8 +4361,25 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         {item.productType === 'retractable-glass' && (lang === 'tr' ? 'Hareketli Motorlu Cam Tavan Entegrasyonu' : 'Retractable Motorized Glass Roof')}
                                                         {!['bioclimatic-pergola', 'rolling-roof', 'zip-blind', 'awning', 'guillotine', 'glass-balcony', 'retractable-glass'].includes(item.productType) && (lang === 'tr' ? 'Özel 3D Gölgelendirme Sistemi' : 'Custom 3D Shading System')}
                                                         {trapSol && trapSol.isValid ? (lang === 'tr' ? ' · YAMUK / AÇILI GEOMETRİ' : ' · TRAPEZOID GEOMETRY') : ''}
+                                                        {ovalSol && ovalSol.isValid ? (lang === 'tr' ? ' · OVAL / YARIM DAİRE EK' : ' · OVAL SEMI-CIRCLE WING') : ''}
                                                     </div>
-                                                    {trapSol && trapSol.isValid ? (
+                                                    {ovalSol && ovalSol.isValid ? (
+                                                        <div className="space-y-1 mb-4 font-sans">
+                                                            {ovalSol.mode === 'combo' && (
+                                                                <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Ana Açılır Bölge:' : 'Main Retractable:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{ovalSol.mainWidthMm}×{ovalSol.depthMm} mm ({ovalSol.mainBayCount} {lang === 'tr' ? 'Modül' : 'Bays'})</span></div>
+                                                            )}
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Oval Sabit Kanat:' : 'Fixed Oval Wing:'}</span> <span className="font-bold text-sky-700 font-mono tabular-nums">R{ovalSol.radiusXMm} ({ovalSol.wingSide === 'left' ? (lang === 'tr' ? 'Sol' : 'Left') : (lang === 'tr' ? 'Sağ' : 'Right')}) × {ovalSol.depthMm} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Büküm Yay Boyu:' : 'Bent Arc Length:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{ovalSol.arcLengthMm} mm ({ovalSol.arcLengthM.toFixed(2)} m)</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Net Oval / Toplam Alan:' : 'Net Oval / Total Area:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{ovalSol.ovalNetAreaSqm.toFixed(2)} / {ovalSol.totalNetAreaSqm.toFixed(2)} m²</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? `${ovalSol.slices.length} Dilim CNC Ham Cam:` : `${ovalSol.slices.length}-Slice CNC Glass:`}</span> <span className="font-bold text-amber-700 font-mono tabular-nums">{ovalSol.ovalRawGlassAreaSqm.toFixed(2)} m² (+%{ovalSol.ovalWasteRatioPct})</span></div>
+                                                            {ovalSol.intermediateMullionsMm.length > 0 && (
+                                                                <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium gap-2"><span>{lang === 'tr' ? 'Yatay Ara Kayıtlar:' : 'Slice Mullions:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums text-right">{ovalSol.intermediateMullionsMm.join(' / ')} mm</span></div>
+                                                            )}
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Ön / Arka Yükseklik:' : 'Front / Rear Height:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{item.frontHeight || item.height} / {item.backHeight || item.height} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'RAL Profil Boya Rengi:' : 'RAL Powder Coating Color:'}</span> <span className="font-bold text-slate-900">{item.color}</span></div>
+                                                            {item.notes && <div className="text-xs text-slate-500 mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/50 max-w-sm italic">"{item.notes}"</div>}
+                                                        </div>
+                                                    ) : trapSol && trapSol.isValid ? (
                                                         <div className="space-y-1 mb-4 font-sans">
                                                             <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Arka / Ön Genişlik:' : 'Rear / Front Width:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{trapSol.edgesMm.rearAB} / {trapSol.edgesMm.frontCD} mm</span></div>
                                                             <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'Sol / Sağ Derinlik:' : 'Left / Right Depth:'}</span> <span className="font-bold text-slate-900 font-mono tabular-nums">{trapSol.edgesMm.leftDA} / {trapSol.edgesMm.rightBC} mm</span></div>
@@ -4757,8 +4897,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 {(() => {
                                     const previewPrice = computeShadingPreviewForProduct(shadingFormProduct);
                                     const isTrapValid = shadingFormGeometryMode !== 'trapezoid' || solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct).isValid;
+                                    const isOvalValid = shadingFormGeometryMode !== 'oval' || solveOvalGeometry(activeOvalSpec, shadingFormProduct).isValid;
                                     const isRectValid = shadingFormGeometryMode !== 'rectangle' || (shadingFormWidth > 0 && shadingFormHeight > 0);
-                                    const isFormValid = isTrapValid && isRectValid && shadingFormQty >= 1;
+                                    const isFormValid = isTrapValid && isOvalValid && isRectValid && shadingFormQty >= 1;
                                     return (
                                         <>
                                             <TrapezoidInputPanel
@@ -4782,6 +4923,22 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 onChangeFrontShiftMm={setShadingFormFrontShiftMm}
                                                 bayCount={shadingFormBayCount}
                                                 onChangeBayCount={setShadingFormBayCount}
+                                                ovalMode={shadingFormOvalMode}
+                                                onChangeOvalMode={setShadingFormOvalMode}
+                                                ovalWingSide={shadingFormOvalWingSide}
+                                                onChangeOvalWingSide={setShadingFormOvalWingSide}
+                                                ovalMainWidthMm={shadingFormOvalMainWidth}
+                                                onChangeOvalMainWidthMm={setShadingFormOvalMainWidth}
+                                                ovalDepthMm={shadingFormOvalDepth}
+                                                onChangeOvalDepthMm={setShadingFormOvalDepth}
+                                                ovalMainBayCount={shadingFormOvalMainBays}
+                                                onChangeOvalMainBayCount={setShadingFormOvalMainBays}
+                                                ovalProjectionMm={shadingFormOvalProjection}
+                                                onChangeOvalProjectionMm={setShadingFormOvalProjection}
+                                                ovalSliceCount={shadingFormOvalSlices}
+                                                onChangeOvalSliceCount={setShadingFormOvalSlices}
+                                                frontHeight={shadingFormFrontHeight}
+                                                backHeight={shadingFormBackHeight}
                                                 currencySymbol={currencySymbol}
                                                 computedBomCost={previewPrice.totalCost}
                                                 computedSuggestedPrice={previewPrice.finalPrice}
@@ -4999,21 +5156,29 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     const trapSol = shadingFormGeometryMode === 'trapezoid'
                                                       ? solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct)
                                                       : null;
+                                                    const ovalSol = shadingFormGeometryMode === 'oval'
+                                                      ? solveOvalGeometry(activeOvalSpec, shadingFormProduct)
+                                                      : null;
                                                     if (shadingFormGeometryMode === 'trapezoid' && (!trapSol || !trapSol.isValid)) {
                                                       showToast(lang === 'tr' ? 'Geçerli bir yamuk geometrisi girin.' : 'Enter valid trapezoid geometry.', 'error');
+                                                      return;
+                                                    }
+                                                    if (shadingFormGeometryMode === 'oval' && (!ovalSol || !ovalSol.isValid)) {
+                                                      showToast(lang === 'tr' ? 'Geçerli bir oval geometrisi girin.' : 'Enter valid oval geometry.', 'error');
                                                       return;
                                                     }
                                                     const newItem: ShadingItem = {
                                                         id: `sv-manual-${Date.now()}`,
                                                         productType: shadingFormProduct,
                                                         name: shadingFormName || (lang === 'tr' ? 'Gölgelendirme Pozu' : 'Shading Item'),
-                                                        width: trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : shadingFormWidth,
+                                                        width: trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : ovalSol && ovalSol.isValid ? ovalSol.totalWidthMm : shadingFormWidth,
                                                         height: shadingFormHeight,
-                                                        depth: trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : shadingFormDepth,
+                                                        depth: trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : ovalSol && ovalSol.isValid ? ovalSol.depthMm : shadingFormDepth,
                                                         frontHeight: shadingFormFrontHeight,
                                                         backHeight: shadingFormBackHeight,
                                                         geometryMode: shadingFormGeometryMode,
                                                         trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? { ...activeTrapezoidSpec } : undefined,
+                                                        ovalSpec: shadingFormGeometryMode === 'oval' ? { ...activeOvalSpec } : undefined,
                                                         quantity: Math.max(1, shadingFormQty),
                                                         unitPrice: shadingFormPrice,
                                                         color: shadingFormColor,
@@ -5063,6 +5228,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                             const itemTrap = item.geometryMode === 'trapezoid' && item.trapezoidSpec
                                               ? solveTrapezoidGeometry(item.trapezoidSpec, item.productType)
                                               : null;
+                                            const itemOval = item.geometryMode === 'oval' && item.ovalSpec
+                                              ? solveOvalGeometry(item.ovalSpec, item.productType)
+                                              : null;
                                             return (
                                             <div key={item.id} className="p-3 bg-slate-950 rounded-2xl border border-white/5 hover:border-slate-800 transition-all flex justify-between items-center gap-3">
                                                 <div className="min-w-0">
@@ -5073,11 +5241,18 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                 {lang === 'tr' ? 'Yamuk' : 'Trap.'}
                                                             </span>
                                                         )}
+                                                        {itemOval && itemOval.isValid && (
+                                                            <span className="text-[9px] font-mono font-bold text-sky-400 uppercase shrink-0">
+                                                                {lang === 'tr' ? 'Oval' : 'Oval'}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                     <p className="text-[10px] text-slate-500 mt-0.5 font-mono tabular-nums">
-                                                        {itemTrap && itemTrap.isValid
-                                                          ? `${itemTrap.edgesMm.rearAB}/${itemTrap.edgesMm.frontCD} × ${itemTrap.edgesMm.leftDA}/${itemTrap.edgesMm.rightBC} mm · ${itemTrap.netAreaSqm.toFixed(2)} m² · ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
-                                                          : `${lang === 'tr' ? 'G:' : 'W:'}${item.width} ${lang === 'tr' ? 'Aç:' : 'Proj:'}${item.depth || 0} ${lang === 'tr' ? 'Ön Y:' : 'Fr H:'}${item.frontHeight || item.height} ${lang === 'tr' ? 'Ark Y:' : 'Bk H:'}${item.backHeight || item.height} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
+                                                        {itemOval && itemOval.isValid
+                                                          ? `${itemOval.mode === 'combo' ? `${itemOval.mainWidthMm}+R${itemOval.radiusXMm}` : `R${itemOval.radiusXMm}`} × ${itemOval.depthMm} mm · ${itemOval.totalNetAreaSqm.toFixed(2)} m² · ${itemOval.slices.length} ${lang === 'tr' ? 'Dilim' : 'Sl.'} · ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                                                          : itemTrap && itemTrap.isValid
+                                                            ? `${itemTrap.edgesMm.rearAB}/${itemTrap.edgesMm.frontCD} × ${itemTrap.edgesMm.leftDA}/${itemTrap.edgesMm.rightBC} mm · ${itemTrap.netAreaSqm.toFixed(2)} m² · ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                                                            : `${lang === 'tr' ? 'G:' : 'W:'}${item.width} ${lang === 'tr' ? 'Aç:' : 'Proj:'}${item.depth || 0} ${lang === 'tr' ? 'Ön Y:' : 'Fr H:'}${item.frontHeight || item.height} ${lang === 'tr' ? 'Ark Y:' : 'Bk H:'}${item.backHeight || item.height} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
                                                     </p>
                                                     <p className="text-[10px] text-indigo-400 font-semibold truncate mt-0.5">{item.color}</p>
                                                 </div>
@@ -5899,8 +6074,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 {(() => {
                                     const sidebarPreview = computeShadingPreviewForProduct(selectedShadingProduct);
                                     const isTrapValid = shadingFormGeometryMode !== 'trapezoid' || solveTrapezoidGeometry(activeTrapezoidSpec, selectedShadingProduct).isValid;
+                                    const isOvalValid = shadingFormGeometryMode !== 'oval' || solveOvalGeometry(activeOvalSpec, selectedShadingProduct).isValid;
                                     const isRectValid = shadingFormGeometryMode !== 'rectangle' || (shadingFormWidth > 0 && shadingFormHeight > 0);
-                                    const canAddSidebar = isTrapValid && isRectValid && shadingFormQty >= 1;
+                                    const canAddSidebar = isTrapValid && isOvalValid && isRectValid && shadingFormQty >= 1;
                                     return (
                                         <div className="space-y-3 bg-slate-950 border border-slate-850 rounded-2xl p-4 my-2">
                                             <div className="flex items-center gap-1.5 border-b border-white/5 pb-2">
@@ -5930,6 +6106,22 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 onChangeFrontShiftMm={setShadingFormFrontShiftMm}
                                                 bayCount={shadingFormBayCount}
                                                 onChangeBayCount={setShadingFormBayCount}
+                                                ovalMode={shadingFormOvalMode}
+                                                onChangeOvalMode={setShadingFormOvalMode}
+                                                ovalWingSide={shadingFormOvalWingSide}
+                                                onChangeOvalWingSide={setShadingFormOvalWingSide}
+                                                ovalMainWidthMm={shadingFormOvalMainWidth}
+                                                onChangeOvalMainWidthMm={setShadingFormOvalMainWidth}
+                                                ovalDepthMm={shadingFormOvalDepth}
+                                                onChangeOvalDepthMm={setShadingFormOvalDepth}
+                                                ovalMainBayCount={shadingFormOvalMainBays}
+                                                onChangeOvalMainBayCount={setShadingFormOvalMainBays}
+                                                ovalProjectionMm={shadingFormOvalProjection}
+                                                onChangeOvalProjectionMm={setShadingFormOvalProjection}
+                                                ovalSliceCount={shadingFormOvalSlices}
+                                                onChangeOvalSliceCount={setShadingFormOvalSlices}
+                                                frontHeight={shadingFormFrontHeight}
+                                                backHeight={shadingFormBackHeight}
                                                 currencySymbol={currencySymbol}
                                                 computedBomCost={sidebarPreview.totalCost}
                                                 computedSuggestedPrice={sidebarPreview.finalPrice}
@@ -5945,7 +6137,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         <div className="space-y-1">
                                                             <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Genişlik (mm)' : 'Width (mm)'}</label>
                                                             <input 
-                                                                type="number"
+                                                                type="number" 
                                                                 min={300}
                                                                 value={shadingFormWidth} 
                                                                 onChange={(e) => setShadingFormWidth(parseInt(e.target.value) || 0)} 
@@ -5955,7 +6147,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         <div className="space-y-1">
                                                             <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Genel Yükseklik (mm)' : 'General Height (mm)'}</label>
                                                             <input 
-                                                                type="number"
+                                                                type="number" 
                                                                 min={300}
                                                                 value={shadingFormHeight} 
                                                                 onChange={(e) => {
@@ -5972,7 +6164,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 <div className="space-y-1">
                                                     <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Ön Yükseklik (mm)' : 'Front Height (mm)'}</label>
                                                     <input 
-                                                        type="number"
+                                                        type="number" 
                                                         min={300}
                                                         value={shadingFormFrontHeight} 
                                                         onChange={(e) => setShadingFormFrontHeight(parseInt(e.target.value) || 0)} 
@@ -5982,7 +6174,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 <div className="space-y-1">
                                                     <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Arka Yükseklik (mm)' : 'Back Height (mm)'}</label>
                                                     <input 
-                                                        type="number"
+                                                        type="number" 
                                                         min={300}
                                                         value={shadingFormBackHeight} 
                                                         onChange={(e) => setShadingFormBackHeight(parseInt(e.target.value) || 0)} 
@@ -5993,7 +6185,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     <div className="space-y-1">
                                                         <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Açılım (mm)' : 'Projection (mm)'}</label>
                                                         <input 
-                                                            type="number"
+                                                            type="number" 
                                                             min={0}
                                                             value={shadingFormDepth} 
                                                             onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)} 
@@ -6005,7 +6197,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 <div className="space-y-1">
                                                     <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Adet' : 'Qty'}</label>
                                                     <input 
-                                                        type="number"
+                                                        type="number" 
                                                         min={1}
                                                         value={shadingFormQty} 
                                                         onChange={(e) => setShadingFormQty(Math.max(1, parseInt(e.target.value) || 1))} 
@@ -6017,7 +6209,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     <div className="relative">
                                                         <span className="absolute left-2.5 top-2 text-slate-500 font-bold">{currencySymbol}</span>
                                                         <input 
-                                                            type="number"
+                                                            type="number" 
                                                             min={0}
                                                             value={shadingFormPrice} 
                                                             onChange={(e) => setShadingFormPrice(parseInt(e.target.value) || 0)} 
@@ -6033,24 +6225,29 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     const trapSol = shadingFormGeometryMode === 'trapezoid'
                                                       ? solveTrapezoidGeometry(activeTrapezoidSpec, selectedShadingProduct)
                                                       : null;
+                                                    const ovalSol = shadingFormGeometryMode === 'oval'
+                                                      ? solveOvalGeometry(activeOvalSpec, selectedShadingProduct)
+                                                      : null;
                                                     const activeTitle = selectedShadingProduct === 'bioclimatic-pergola' ? (lang === 'tr' ? 'Bioklimatik Pergole' : 'Bioclimatic Pergola') :
                                                                       selectedShadingProduct === 'rolling-roof' ? (lang === 'tr' ? 'Rolling Roof / Açılır Tavan' : 'Rolling Roof') :
                                                                       selectedShadingProduct === 'zip-blind' ? (lang === 'tr' ? 'Zip Perde / Stor' : 'Zip Blind') :
                                                                       selectedShadingProduct === 'awning' ? (lang === 'tr' ? 'Mafsallı Tente' : 'Awning System') :
                                                                       selectedShadingProduct === 'guillotine' ? (lang === 'tr' ? 'Giyotin Cam Sistemi' : 'Guillotine Glass') :
+                                                                      selectedShadingProduct === 'retractable-glass' ? (lang === 'tr' ? 'Açılır Cam Tavan' : 'Retractable Glass Roof') :
                                                                       selectedShadingProduct === 'glass-balcony' ? (lang === 'tr' ? 'Katlanır Cam Balkon' : 'Glass Balcony') : selectedShadingProduct;
                                                     const newId = `shading-${Date.now()}`;
                                                     const created: ShadingItem = {
                                                         id: newId,
                                                         productType: selectedShadingProduct as any,
                                                         name: `${activeTitle} - ${selectedShadingColor}`,
-                                                        width: trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : shadingFormWidth,
+                                                        width: trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : ovalSol && ovalSol.isValid ? ovalSol.totalWidthMm : shadingFormWidth,
                                                         height: shadingFormHeight,
-                                                        depth: trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : shadingFormDepth,
+                                                        depth: trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : ovalSol && ovalSol.isValid ? ovalSol.depthMm : shadingFormDepth,
                                                         frontHeight: shadingFormFrontHeight,
                                                         backHeight: shadingFormBackHeight,
                                                         geometryMode: shadingFormGeometryMode,
                                                         trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? { ...activeTrapezoidSpec } : undefined,
+                                                        ovalSpec: shadingFormGeometryMode === 'oval' ? { ...activeOvalSpec } : undefined,
                                                         quantity: Math.max(1, shadingFormQty),
                                                         unitPrice: shadingFormPrice,
                                                         color: selectedShadingColor,
@@ -8338,6 +8535,22 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                         onChangeFrontShiftMm={setShadingFormFrontShiftMm}
                         bayCount={shadingFormBayCount}
                         onChangeBayCount={setShadingFormBayCount}
+                        ovalMode={shadingFormOvalMode}
+                        onChangeOvalMode={setShadingFormOvalMode}
+                        ovalWingSide={shadingFormOvalWingSide}
+                        onChangeOvalWingSide={setShadingFormOvalWingSide}
+                        ovalMainWidthMm={shadingFormOvalMainWidth}
+                        onChangeOvalMainWidthMm={setShadingFormOvalMainWidth}
+                        ovalDepthMm={shadingFormOvalDepth}
+                        onChangeOvalDepthMm={setShadingFormOvalDepth}
+                        ovalMainBayCount={shadingFormOvalMainBays}
+                        onChangeOvalMainBayCount={setShadingFormOvalMainBays}
+                        ovalProjectionMm={shadingFormOvalProjection}
+                        onChangeOvalProjectionMm={setShadingFormOvalProjection}
+                        ovalSliceCount={shadingFormOvalSlices}
+                        onChangeOvalSliceCount={setShadingFormOvalSlices}
+                        frontHeight={shadingFormFrontHeight}
+                        backHeight={shadingFormBackHeight}
                         currencySymbol={currencySymbol}
                         computedBomCost={modalPreview.totalCost}
                         computedSuggestedPrice={modalPreview.finalPrice}

@@ -1,14 +1,16 @@
 import React from 'react';
-import { Language, TrapezoidInputMethod, TrapezoidSpec } from '../types';
+import { Language, OvalMode, OvalSpec, OvalWingSide, TrapezoidInputMethod, TrapezoidSpec } from '../types';
 import { solveTrapezoidGeometry } from '../services/trapezoidGeometry';
+import { solveOvalGeometry } from '../services/ovalGeometry';
 import { TrapezoidPlanSVG } from './TrapezoidPlanSVG';
+import { OvalPlanSVG } from './OvalPlanSVG';
 import { AlertCircle, Calculator } from 'lucide-react';
 
 interface TrapezoidInputPanelProps {
   lang: Language;
   productType: string;
-  geometryMode: 'rectangle' | 'trapezoid';
-  onChangeGeometryMode: (mode: 'rectangle' | 'trapezoid') => void;
+  geometryMode: 'rectangle' | 'trapezoid' | 'oval';
+  onChangeGeometryMode: (mode: 'rectangle' | 'trapezoid' | 'oval') => void;
   inputMethod: TrapezoidInputMethod;
   onChangeInputMethod: (m: TrapezoidInputMethod) => void;
   rearWidth: number;
@@ -25,6 +27,23 @@ interface TrapezoidInputPanelProps {
   onChangeFrontShiftMm: (v: number) => void;
   bayCount: number;
   onChangeBayCount: (v: number) => void;
+  // Oval / Semi-Circular Wing controls
+  ovalMode?: OvalMode;
+  onChangeOvalMode?: (m: OvalMode) => void;
+  ovalWingSide?: OvalWingSide;
+  onChangeOvalWingSide?: (s: OvalWingSide) => void;
+  ovalMainWidthMm?: number;
+  onChangeOvalMainWidthMm?: (v: number) => void;
+  ovalDepthMm?: number;
+  onChangeOvalDepthMm?: (v: number) => void;
+  ovalMainBayCount?: number;
+  onChangeOvalMainBayCount?: (v: number) => void;
+  ovalProjectionMm?: number;
+  onChangeOvalProjectionMm?: (v: number) => void;
+  ovalSliceCount?: number;
+  onChangeOvalSliceCount?: (v: number) => void;
+  frontHeight?: number;
+  backHeight?: number;
   currencySymbol: string;
   computedBomCost?: number;
   computedSuggestedPrice?: number;
@@ -53,6 +72,22 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
   onChangeFrontShiftMm,
   bayCount,
   onChangeBayCount,
+  ovalMode = 'combo',
+  onChangeOvalMode,
+  ovalWingSide = 'left',
+  onChangeOvalWingSide,
+  ovalMainWidthMm = 6000,
+  onChangeOvalMainWidthMm,
+  ovalDepthMm = 4000,
+  onChangeOvalDepthMm,
+  ovalMainBayCount = 6,
+  onChangeOvalMainBayCount,
+  ovalProjectionMm = 2000,
+  onChangeOvalProjectionMm,
+  ovalSliceCount = 3,
+  onChangeOvalSliceCount,
+  frontHeight,
+  backHeight,
   currencySymbol,
   computedBomCost,
   computedSuggestedPrice,
@@ -70,7 +105,18 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
     bayCount,
   };
 
+  const ovalSpec: OvalSpec = {
+    mode: ovalMode,
+    wingSide: ovalWingSide,
+    mainWidthMm: ovalMainWidthMm,
+    depthMm: ovalDepthMm,
+    mainBayCount: ovalMainBayCount,
+    ovalProjectionMm,
+    sliceCount: ovalSliceCount,
+  };
+
   const sol = solveTrapezoidGeometry(spec, productType);
+  const ovalSol = solveOvalGeometry(ovalSpec, productType);
   const isMotorizedLouver =
     productType === 'bioclimatic-pergola' || productType === 'rolling-roof';
 
@@ -87,29 +133,45 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
               {sol.netAreaSqm.toFixed(2)} m² Net
             </span>
           )}
+          {geometryMode === 'oval' && ovalSol.isValid && (
+            <span className="text-[10px] font-mono tabular-nums text-sky-400 font-semibold">
+              {ovalSol.totalNetAreaSqm.toFixed(2)} m² Net
+            </span>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl">
           <button
             type="button"
             onClick={() => onChangeGeometryMode('rectangle')}
-            className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-colors ${
+            className={`py-1.5 px-2 rounded-lg text-[10px] font-bold transition-colors truncate ${
               geometryMode === 'rectangle'
                 ? 'bg-slate-800 text-white'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            {lang === 'tr' ? 'Dikdörtgen (Standart)' : 'Rectangle (Standard)'}
+            {lang === 'tr' ? 'Dikdörtgen' : 'Rectangle'}
           </button>
           <button
             type="button"
             onClick={() => onChangeGeometryMode('trapezoid')}
-            className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-colors ${
+            className={`py-1.5 px-2 rounded-lg text-[10px] font-bold transition-colors truncate ${
               geometryMode === 'trapezoid'
                 ? 'bg-sky-600 text-white'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            {lang === 'tr' ? 'Yamuk / Açılı (Özel)' : 'Trapezoid / Angled'}
+            {lang === 'tr' ? 'Yamuk / Açılı' : 'Trapezoid'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeGeometryMode('oval')}
+            className={`py-1.5 px-2 rounded-lg text-[10px] font-bold transition-colors truncate ${
+              geometryMode === 'oval'
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {lang === 'tr' ? 'Oval / Yarım Daire' : 'Oval / Semi-Circle'}
           </button>
         </div>
       </div>
@@ -325,6 +387,214 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
             <div className="flex items-start gap-2 text-[11px] text-rose-300 pt-1">
               <AlertCircle size={14} className="shrink-0 mt-0.5 text-rose-400" />
               <span>{lang === 'tr' ? sol.validationErrorTr : sol.validationErrorEn}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {geometryMode === 'oval' && (
+        <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+          {/* Combo vs Standalone Mode & Left vs Right Wing */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+            <div className="grid grid-cols-2 gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+              <button
+                type="button"
+                onClick={() => onChangeOvalMode?.('combo')}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                  ovalMode === 'combo'
+                    ? 'bg-slate-700 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {lang === 'tr' ? 'Kombo (Açılır + Oval)' : 'Combo (Main + Wing)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeOvalMode?.('standalone')}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                  ovalMode === 'standalone'
+                    ? 'bg-slate-700 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {lang === 'tr' ? 'Sadece Oval Sabit' : 'Standalone Oval'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+              <button
+                type="button"
+                onClick={() => onChangeOvalWingSide?.('left')}
+                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                  ovalWingSide === 'left'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {lang === 'tr' ? 'Sol Kanat' : 'Left Wing'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeOvalWingSide?.('right')}
+                className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                  ovalWingSide === 'right'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {lang === 'tr' ? 'Sağ Kanat' : 'Right Wing'}
+              </button>
+            </div>
+          </div>
+
+          {/* Numeric Inputs */}
+          <div className="grid grid-cols-2 gap-2.5">
+            {ovalMode === 'combo' && (
+              <>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-400 block">
+                    {lang === 'tr' ? 'Ana Açılır En (mm)' : 'Main Width (mm)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={600}
+                    value={ovalMainWidthMm}
+                    onChange={(e) => onChangeOvalMainWidthMm?.(Math.max(0, Number(e.target.value)))}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono tabular-nums outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-400 block">
+                    {lang === 'tr' ? 'Ana Modül / Aks Sayısı' : 'Main Bay Count'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={ovalMainBayCount}
+                    onChange={(e) => onChangeOvalMainBayCount?.(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono tabular-nums outline-none focus:border-sky-500"
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-semibold text-slate-400 block">
+                {lang === 'tr' ? 'Derinlik / Çap (2×Ry mm)' : 'Depth / Baseline Span (mm)'}
+              </label>
+              <input
+                type="number"
+                min={600}
+                value={ovalDepthMm}
+                onChange={(e) => onChangeOvalDepthMm?.(Math.max(0, Number(e.target.value)))}
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono tabular-nums outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-semibold text-slate-400 block">
+                {lang === 'tr' ? 'Oval Yarıçap / Çıkıntı R (mm)' : 'Oval Radius / Reach R (mm)'}
+              </label>
+              <input
+                type="number"
+                min={300}
+                value={ovalProjectionMm}
+                onChange={(e) => onChangeOvalProjectionMm?.(Math.max(0, Number(e.target.value)))}
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono tabular-nums outline-none focus:border-sky-500"
+              />
+            </div>
+
+            <div className="space-y-1 col-span-2">
+              <label className="text-[10px] font-semibold text-slate-400 block">
+                {lang === 'tr' ? 'Oval Cam CNC Dilim Sayısı (Yatay Kayıt)' : 'Oval CNC Glass Slices (Horizontal Tiers)'}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={12}
+                value={ovalSliceCount}
+                onChange={(e) => onChangeOvalSliceCount?.(Math.max(1, Math.min(12, Number(e.target.value) || 3)))}
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono tabular-nums outline-none focus:border-sky-500"
+              />
+            </div>
+          </div>
+
+          {/* Live CAD Top Plan Preview */}
+          <div className="rounded-xl overflow-hidden">
+            <OvalPlanSVG
+              spec={ovalSpec}
+              productType={productType}
+              frontHeight={frontHeight}
+              backHeight={backHeight}
+              lang={lang}
+              theme="dark"
+              compact={compact}
+            />
+          </div>
+
+          {/* Engineering Metrics Readout */}
+          {ovalSol.isValid ? (
+            <div className="border-t border-slate-800/80 pt-2.5 space-y-2 text-[11px]">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono tabular-nums">
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-sans">{lang === 'tr' ? 'Oval Net Alan:' : 'Oval Net Area:'}</span>
+                  <span className="text-sky-300 font-bold">{ovalSol.ovalNetAreaSqm.toFixed(2)} m²</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-sans">{lang === 'tr' ? `${ovalSol.slices.length} Dilim CNC Cam:` : `${ovalSol.slices.length}-Slice CNC Raw:`}</span>
+                  <span className="text-amber-300 font-bold">
+                    {ovalSol.ovalRawGlassAreaSqm.toFixed(2)} m² (+{ovalSol.ovalWasteRatioPct}%)
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-sans">{lang === 'tr' ? 'Büküm Yay Boyu:' : 'Bent Arc Length:'}</span>
+                  <span className="text-slate-100 font-bold">{ovalSol.arcLengthMm} mm</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400 font-sans">{lang === 'tr' ? 'Toplam Net Alan:' : 'Combined Area:'}</span>
+                  <span className="text-emerald-300 font-bold">{ovalSol.totalNetAreaSqm.toFixed(2)} m²</span>
+                </div>
+                {ovalSol.intermediateMullionsMm.length > 0 && (
+                  <div className="flex justify-between col-span-2">
+                    <span className="text-slate-400 font-sans shrink-0 mr-2">
+                      {lang === 'tr' ? 'Ara Bölme Kayıtları:' : 'Horizontal Mullions:'}
+                    </span>
+                    <span className="text-sky-300 font-semibold truncate">
+                      {ovalSol.intermediateMullionsMm.join(' / ')} mm
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {onApplyBomPrice && computedBomCost !== undefined && computedSuggestedPrice !== undefined && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                  <div className="text-[11px] font-mono tabular-nums">
+                    <span className="text-slate-400 font-sans">{lang === 'tr' ? 'BOM Maliyet: ' : 'BOM Cost: '}</span>
+                    <span className="text-slate-200 font-bold">
+                      {currencySymbol}{computedBomCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                    <span className="text-slate-600 mx-1.5">·</span>
+                    <span className="text-slate-400 font-sans">{lang === 'tr' ? 'Önerilen: ' : 'Suggested: '}</span>
+                    <span className="text-emerald-400 font-bold">
+                      {currencySymbol}{computedSuggestedPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onApplyBomPrice}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-colors"
+                  >
+                    <Calculator size={12} />
+                    <span>{lang === 'tr' ? 'Fiyata Uygula' : 'Apply Price'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-start gap-2 text-[11px] text-rose-300 pt-1">
+              <AlertCircle size={14} className="shrink-0 mt-0.5 text-rose-400" />
+              <span>{lang === 'tr' ? ovalSol.validationErrorTr : ovalSol.validationErrorEn}</span>
             </div>
           )}
         </div>

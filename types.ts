@@ -307,6 +307,19 @@ export interface TrapezoidSpec {
   bayCount?: number;     // number of rafter/glass bays (panels across width)
 }
 
+export type OvalMode = 'combo' | 'standalone';
+export type OvalWingSide = 'left' | 'right';
+
+export interface OvalSpec {
+  mode: OvalMode;           // 'combo' (Main Retractable Rect + Fixed Oval Wing) or 'standalone' (Fixed Half-Circle/Ellipse Only)
+  wingSide: OvalWingSide;   // 'left' | 'right' side attachment (or curve facing direction in standalone)
+  mainWidthMm: number;      // Main rectangular width (e.g. 6000 mm in combo mode)
+  depthMm: number;          // Roof depth / oval baseline span 2*b (e.g. 4000 mm)
+  mainBayCount: number;     // Number of bays across main rectangular roof (e.g. 6)
+  ovalProjectionMm: number; // Outward oval radius/projection a (e.g. R2000 mm)
+  sliceCount: number;       // Number of horizontal CNC glass slices inside oval wing (e.g. 3)
+}
+
 export interface ShadingItem {
   id: string;
   productType: string;
@@ -317,8 +330,9 @@ export interface ShadingItem {
   depth?: number;      // in mm (projection depth for structures)
   frontHeight?: number; // in mm
   backHeight?: number;  // in mm
-  geometryMode?: 'rectangle' | 'trapezoid';
+  geometryMode?: 'rectangle' | 'trapezoid' | 'oval';
   trapezoidSpec?: TrapezoidSpec;
+  ovalSpec?: OvalSpec;
   quantity: number;
   unitPrice: number;    // set directly or based on m²
   color: string;
