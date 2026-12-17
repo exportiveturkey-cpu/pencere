@@ -179,6 +179,30 @@ export const TrapezoidPlanSVG: React.FC<TrapezoidPlanSVGProps> = ({
         strokeLinejoin="round"
       />
 
+      {/* Diagonal AC Reference Line (rendered behind active zones & badges) */}
+      <line
+        x1={sA.x}
+        y1={sA.y}
+        x2={sC.x}
+        y2={sC.y}
+        stroke={mutedText}
+        strokeWidth="0.85"
+        strokeDasharray="3.5,3"
+        opacity="0.6"
+      />
+      <text
+        x={mAC.x}
+        y={mAC.y - 4}
+        textAnchor="middle"
+        fontSize="6.8"
+        fontFamily="monospace"
+        fontWeight="700"
+        fill={mutedText}
+        opacity="0.85"
+      >
+        AC {sol.edgesMm.diagonalAC}
+      </text>
+
       {/* Hybrid Bioclimatic / Rolling Roof Split OR Stepped Glass Bays */}
       {isMotorizedLouver && sol.hybridZone ? (
         <g>
@@ -232,15 +256,15 @@ export const TrapezoidPlanSVG: React.FC<TrapezoidPlanSVGProps> = ({
                 })}
                 <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${rawDeg.toFixed(1)})`}>
                   <rect
-                    x="-62"
+                    x="-64"
                     y="-11"
-                    width="124"
+                    width="128"
                     height="20"
                     rx="3"
                     fill={isLight ? '#ffffff' : '#082f49'}
-                    fillOpacity="0.88"
+                    fillOpacity="0.96"
                     stroke={rafterStroke}
-                    strokeWidth="0.5"
+                    strokeWidth="0.6"
                   />
                   <text
                     x="0"
@@ -319,29 +343,6 @@ export const TrapezoidPlanSVG: React.FC<TrapezoidPlanSVGProps> = ({
           })}
         </g>
       )}
-
-      {/* Diagonal AC Reference Line */}
-      <line
-        x1={sA.x}
-        y1={sA.y}
-        x2={sC.x}
-        y2={sC.y}
-        stroke={mutedText}
-        strokeWidth="0.85"
-        strokeDasharray="3.5,3"
-        opacity="0.7"
-      />
-      <text
-        x={mAC.x}
-        y={mAC.y - 4}
-        textAnchor="middle"
-        fontSize="6.8"
-        fontFamily="monospace"
-        fontWeight="700"
-        fill={mutedText}
-      >
-        AC {sol.edgesMm.diagonalAC}
-      </text>
 
       {/* Edge Length Labels */}
       <text x={mAB.x} y={mAB.y + 10} textAnchor="middle" fontSize="8" fontFamily="monospace" fontWeight="800" fill={dimText}>

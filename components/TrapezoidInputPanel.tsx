@@ -279,20 +279,38 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
               />
             </div>
 
-            {inputMethod === 'sides-diagonal' && (
-              <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-slate-400 block">
-                  {lang === 'tr' ? 'Köşegen Çapraz (A-C mm)' : 'Diagonal (A-C mm)'}
-                </label>
-                <input
-                  type="number"
-                  min={500}
-                  value={diagonalAC}
-                  onChange={(e) => onChangeDiagonalAC(Math.max(0, Number(e.target.value)))}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono tabular-nums outline-none focus:border-sky-500"
-                />
-              </div>
-            )}
+            {inputMethod === 'sides-diagonal' && (() => {
+              const avgSide = (leftDepth + rightDepth) / 2;
+              const halfDiff = Math.abs(frontWidth - rearWidth) / 2;
+              const isNearSymSides = Math.abs(leftDepth - rightDepth) <= 50 && avgSide > halfDiff + 100;
+              const symHeight = isNearSymSides ? Math.sqrt(Math.max(0, avgSide * avgSide - halfDiff * halfDiff)) : 0;
+              const symDiagAC = isNearSymSides ? Math.round(Math.hypot((rearWidth + frontWidth) / 2, symHeight)) : null;
+              return (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-slate-400 block">
+                    {lang === 'tr' ? 'Köşegen Çapraz (A-C mm)' : 'Diagonal (A-C mm)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={500}
+                    value={diagonalAC}
+                    onChange={(e) => onChangeDiagonalAC(Math.max(0, Number(e.target.value)))}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-2 text-xs text-white font-mono tabular-nums outline-none focus:border-sky-500"
+                  />
+                  {symDiagAC && Math.abs(diagonalAC - symDiagAC) > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => onChangeDiagonalAC(symDiagAC)}
+                      className="text-[10px] font-bold text-sky-400 hover:text-sky-300 underline decoration-dotted underline-offset-2 text-left transition-colors"
+                    >
+                      {lang === 'tr'
+                        ? `Simetrik yamuk için: ${symDiagAC} mm uygula`
+                        : `Apply symmetric diag: ${symDiagAC} mm`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className={`space-y-1 ${inputMethod === 'steep-sides' ? 'col-span-2' : ''}`}>
               <label className="text-[10px] font-semibold text-slate-400 block">
