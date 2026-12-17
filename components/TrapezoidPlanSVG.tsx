@@ -118,7 +118,7 @@ export const TrapezoidPlanSVG: React.FC<TrapezoidPlanSVGProps> = ({
           <line x1="0" y1="0" x2="0" y2="6" stroke={wallStroke} strokeWidth="1.2" strokeOpacity="0.45" />
         </pattern>
         <pattern id={`infillHatch-${uid}`} width="7" height="7" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
-          <line x1="0" y1="0" x2="0" y2="7" stroke={warnColor} strokeWidth="1.2" strokeOpacity="0.4" />
+          <line x1="0" y1="0" x2="0" y2="7" stroke={warnColor} strokeWidth="1.4" strokeOpacity="0.55" />
         </pattern>
       </defs>
 
@@ -187,51 +187,83 @@ export const TrapezoidPlanSVG: React.FC<TrapezoidPlanSVGProps> = ({
             points={`${sA.x},${sA.y} ${sB.x},${sB.y} ${sC.x},${sC.y} ${sD.x},${sD.y}`}
             fill={`url(#infillHatch-${uid})`}
           />
-          {/* Motorized Inscribed Rectangle Zone */}
+          {/* Motorized Inscribed Rectangle Zone (rotated or axis-aligned) */}
           {(() => {
             const mr = sol.hybridZone.motorizedRect;
-            const rTL = toSvg({ x: mr.x, y: mr.y });
-            const rBR = toSvg({ x: mr.x + mr.widthMm, y: mr.y + mr.depthMm });
-            const rw = Math.max(1, rBR.x - rTL.x);
-            const rh = Math.max(1, rBR.y - rTL.y);
+            const corners = mr.corners || [
+              { x: mr.x, y: mr.y },
+              { x: mr.x + mr.widthMm, y: mr.y },
+              { x: mr.x + mr.widthMm, y: mr.y + mr.depthMm },
+              { x: mr.x, y: mr.y + mr.depthMm },
+            ];
+            const [s0, s1, s2, s3] = corners.map(toSvg);
             const slatLines = Math.max(4, Math.min(14, Math.round(mr.depthMm / 350)));
+            const cx = (s0.x + s1.x + s2.x + s3.x) / 4;
+            const cy = (s0.y + s1.y + s2.y + s3.y) / 4;
+            let rawDeg = (Math.atan2(s1.y - s0.y, s1.x - s0.x) * 180) / Math.PI;
+            if (rawDeg > 90) rawDeg -= 180;
+            if (rawDeg <= -90) rawDeg += 180;
             return (
               <g>
-                <rect
-                  x={rTL.x}
-                  y={rTL.y}
-                  width={rw}
-                  height={rh}
+                <polygon
+                  points={`${s0.x.toFixed(2)},${s0.y.toFixed(2)} ${s1.x.toFixed(2)},${s1.y.toFixed(2)} ${s2.x.toFixed(2)},${s2.y.toFixed(2)} ${s3.x.toFixed(2)},${s3.y.toFixed(2)}`}
                   fill={isLight ? '#dbeafe' : '#0c4a6e'}
-                  fillOpacity={isLight ? 0.9 : 0.65}
+                  fillOpacity={isLight ? 0.92 : 0.72}
                   stroke={rafterStroke}
-                  strokeWidth="1.4"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
                 />
                 {Array.from({ length: slatLines - 1 }).map((_, idx) => {
-                  const ly = rTL.y + ((idx + 1) * rh) / slatLines;
+                  const t = (idx + 1) / slatLines;
+                  const pL = lerp(s0, s3, t);
+                  const pR = lerp(s1, s2, t);
                   return (
                     <line
                       key={idx}
-                      x1={rTL.x + 2}
-                      y1={ly}
-                      x2={rBR.x - 2}
-                      y2={ly}
+                      x1={pL.x}
+                      y1={pL.y}
+                      x2={pR.x}
+                      y2={pR.y}
                       stroke={rafterStroke}
-                      strokeWidth="0.65"
+                      strokeWidth="0.7"
                       strokeOpacity="0.6"
                     />
                   );
                 })}
-                <text
-                  x={rTL.x + rw / 2}
-                  y={rTL.y + rh / 2 + 2}
-                  textAnchor="middle"
-                  fontSize="7.5"
-                  fontWeight="800"
-                  fill={accentText}
-                >
-                  {lang === 'tr' ? 'MOTORLU LAMEL' : 'MOTORIZED LOUVER'} ({mr.areaSqm.toFixed(2)} m²)
-                </text>
+                <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${rawDeg.toFixed(1)})`}>
+                  <rect
+                    x="-62"
+                    y="-11"
+                    width="124"
+                    height="20"
+                    rx="3"
+                    fill={isLight ? '#ffffff' : '#082f49'}
+                    fillOpacity="0.88"
+                    stroke={rafterStroke}
+                    strokeWidth="0.5"
+                  />
+                  <text
+                    x="0"
+                    y="-1.5"
+                    textAnchor="middle"
+                    fontSize="7"
+                    fontWeight="800"
+                    fill={accentText}
+                  >
+                    {lang === 'tr' ? 'MOTORLU LAMEL' : 'MOTORIZED LOUVER'} ({mr.areaSqm.toFixed(2)} m²)
+                  </text>
+                  <text
+                    x="0"
+                    y="6.5"
+                    textAnchor="middle"
+                    fontSize="6"
+                    fontFamily="monospace"
+                    fontWeight="700"
+                    fill={dimText}
+                  >
+                    {mr.widthMm} × {mr.depthMm} mm
+                  </text>
+                </g>
               </g>
             );
           })()}
@@ -390,7 +422,7 @@ export const TrapezoidPlanSVG: React.FC<TrapezoidPlanSVGProps> = ({
       <text
         x="10"
         y={H - 8}
-        fontSize="7.2"
+        fontSize="7.1"
         fontFamily="monospace"
         fontWeight="700"
         fill={mutedText}
@@ -399,8 +431,12 @@ export const TrapezoidPlanSVG: React.FC<TrapezoidPlanSVGProps> = ({
         {!isMotorizedLouver && sol.totalRawGlassSqm > sol.netAreaSqm
           ? `  ·  ${lang === 'tr' ? 'HAM CAM:' : 'RAW GLASS:'} ${sol.totalRawGlassSqm.toFixed(2)} m² (+${sol.wasteRatioPct}%)`
           : ''}
-        {isMotorizedLouver && sol.hybridZone && sol.hybridZone.infillAreaSqm > 0.05
-          ? `  ·  ${lang === 'tr' ? 'SABİT KAPATMA:' : 'FIXED INFILL:'} ${sol.hybridZone.infillAreaSqm.toFixed(2)} m²`
+        {isMotorizedLouver && sol.hybridZone
+          ? `  ·  ${lang === 'tr' ? 'MAVİ MOTORLU:' : 'MOTORIZED:'} ${sol.hybridZone.motorizedRect.areaSqm.toFixed(2)} m²${
+              sol.hybridZone.infillAreaSqm > 0.05
+                ? `  ·  ${lang === 'tr' ? 'TARALI SABİT:' : 'HATCHED FIXED:'} ${sol.hybridZone.infillAreaSqm.toFixed(2)} m²`
+                : ''
+            }`
           : ''}
       </text>
     </svg>

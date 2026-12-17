@@ -25,6 +25,8 @@ export interface TrapezoidHybridZone {
     widthMm: number;
     depthMm: number;
     areaSqm: number;
+    angleDeg?: number;
+    corners?: [Point2D, Point2D, Point2D, Point2D];
   };
   infillAreaSqm: number;
   infillPerimeterMm: number;
@@ -100,19 +102,16 @@ const interiorAngleDeg = (prev: Point2D, curr: Point2D, next: Point2D): number =
   return Math.round((Math.acos(cos) * 180) / Math.PI * 10) / 10;
 };
 
-const pointInQuad = (pt: Point2D, quad: [Point2D, Point2D, Point2D, Point2D]): boolean => {
-  let sign = 0;
-  for (let i = 0; i < 4; i++) {
-    const a = quad[i];
-    const b = quad[(i + 1) % 4];
-    const cross = (b.x - a.x) * (pt.y - a.y) - (b.y - a.y) * (pt.x - a.x);
-    if (Math.abs(cross) > 1e-5) {
-      const s = cross > 0 ? 1 : -1;
-      if (sign === 0) sign = s;
-      else if (sign !== s) return false;
+const pointInPolygon = (pt: Point2D, poly: Point2D[]): boolean => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x, yi = poly[i].y;
+    const xj = poly[j].x, yj = poly[j].y;
+    if ((yi > pt.y) !== (yj > pt.y) && pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi + 1e-12) + xi) {
+      inside = !inside;
     }
   }
-  return true;
+  return inside;
 };
 
 const lineSegmentIntersection = (p1: Point2D, p2: Point2D, p3: Point2D, p4: Point2D): boolean => {
@@ -347,64 +346,156 @@ export const solveTrapezoidGeometry = (
     ? Math.max(0, Math.round(((totalRawGlassSqm - netAreaSqm) / netAreaSqm) * 1000) / 10)
     : 0;
 
-  // Hybrid inscribed motorized rectangle (especially valuable for Bioclimatic Pergola & Rolling Roof)
-  const quad: [Point2D, Point2D, Point2D, Point2D] = [A, B, C, D];
-  const minFrontY = Math.min(C.y, D.y);
-  let bestRect = { x: 0, y: 0, widthMm: rearEdge, depthMm: Math.round(minFrontY), areaSqm: 0 };
+  // Maximum inscribed rectangle inside the quadrilateral (testing all 4 edge orientations + 0..180 deg sweep)
+  const quad: Point2D[] = [A, B, C, D];
+  const rotatePts = (pts: Point2D[], theta: number): Point2D[] => {
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    return pts.map((p) => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
+  };
 
-  if (minFrontY > 200) {
-    const steps = 60;
-    for (let s = 1; s <= steps; s++) {
-      const yTry = (minFrontY * s) / steps;
-      // Left edge A->D: at any y in [0, yTry], x must be >= max(0, D.x * (y/D.y))
-      const xLeftAtY = D.y > 1 ? D.x * (yTry / D.y) : 0;
-      const xMinTry = Math.max(0, xLeftAtY);
+  interface RectCandidate {
+    areaSqm: number;
+    x1: number;
+    x2: number;
+    y1: number;
+    y2: number;
+    theta: number;
+  }
 
-      // Right edge B->C: at any y in [0, yTry], x must be <= min(B.x, B.x + (C.x - B.x) * (y/C.y))
-      const xRightAtY = C.y > 1 ? B.x + (C.x - B.x) * (yTry / C.y) : B.x;
-      const xMaxTry = Math.min(B.x, xRightAtY);
+  const findBestAxisRectAtAngle = (theta: number): RectCandidate => {
+    const rp = rotatePts(quad, theta);
+    const ys = rp.map((p) => p.y);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
 
-      if (xMaxTry - xMinTry < 400) continue;
+    const rawLevels: number[] = [...ys];
+    const steps = 64;
+    for (let i = 0; i <= steps; i++) {
+      rawLevels.push(minY + ((maxY - minY) * i) / steps);
+    }
+    rawLevels.sort((a, b) => a - b);
 
-      // Ensure bottom-left and bottom-right corners of candidate rectangle stay inside quad
-      const bl: Point2D = { x: xMinTry + 0.5, y: yTry - 0.5 };
-      const br: Point2D = { x: xMaxTry - 0.5, y: yTry - 0.5 };
-      if (!pointInQuad(bl, quad) || !pointInQuad(br, quad)) continue;
-
-      const wTry = xMaxTry - xMinTry;
-      const areaTry = (wTry * yTry) / 1_000_000;
-      if (areaTry > bestRect.areaSqm) {
-        bestRect = {
-          x: Math.round(xMinTry),
-          y: 0,
-          widthMm: Math.round(wTry),
-          depthMm: Math.round(yTry),
-          areaSqm: Math.round(areaTry * 100) / 100,
-        };
+    const levels: number[] = [];
+    for (const y of rawLevels) {
+      if (levels.length === 0 || y - levels[levels.length - 1] > 1) {
+        levels.push(y);
       }
     }
+
+    const spans = levels.map((y) => {
+      const hits: number[] = [];
+      for (let e = 0; e < rp.length; e++) {
+        const p1 = rp[e];
+        const p2 = rp[(e + 1) % rp.length];
+        if ((p1.y <= y && p2.y >= y) || (p2.y <= y && p1.y >= y)) {
+          if (Math.abs(p2.y - p1.y) > 1e-6) {
+            hits.push(p1.x + ((y - p1.y) * (p2.x - p1.x)) / (p2.y - p1.y));
+          } else {
+            hits.push(p1.x, p2.x);
+          }
+        }
+      }
+      if (hits.length < 2) return null;
+      return { y, lx: Math.min(...hits), rx: Math.max(...hits) };
+    });
+
+    let bestForAngle: RectCandidate = { areaSqm: 0, x1: 0, x2: 0, y1: 0, y2: 0, theta };
+    for (let i = 0; i < spans.length; i++) {
+      const si = spans[i];
+      if (!si) continue;
+      let lx = si.lx;
+      let rx = si.rx;
+      for (let j = i + 1; j < spans.length; j++) {
+        const sj = spans[j];
+        if (!sj) continue;
+        lx = Math.max(lx, sj.lx);
+        rx = Math.min(rx, sj.rx);
+        const w = rx - lx;
+        const h = sj.y - si.y;
+        if (w < 400) break;
+        if (h < 400) continue;
+
+        const areaSqm = (w * h) / 1_000_000;
+        if (areaSqm <= bestForAngle.areaSqm) continue;
+
+        // Verify all corners, midpoint & edge midpoints sit inside polygon and no reflex vertex pokes inside
+        const eps = 1;
+        const mx = (lx + rx) / 2;
+        const my = (si.y + sj.y) / 2;
+        if (
+          !pointInPolygon({ x: lx + eps, y: si.y + eps }, rp) ||
+          !pointInPolygon({ x: rx - eps, y: si.y + eps }, rp) ||
+          !pointInPolygon({ x: rx - eps, y: sj.y - eps }, rp) ||
+          !pointInPolygon({ x: lx + eps, y: sj.y - eps }, rp) ||
+          !pointInPolygon({ x: mx, y: si.y + eps }, rp) ||
+          !pointInPolygon({ x: mx, y: sj.y - eps }, rp) ||
+          !pointInPolygon({ x: mx, y: my }, rp) ||
+          rp.some((v) => v.x > lx + 2 && v.x < rx - 2 && v.y > si.y + 2 && v.y < sj.y - 2)
+        ) {
+          continue;
+        }
+
+        bestForAngle = { areaSqm, x1: lx, x2: rx, y1: si.y, y2: sj.y, theta };
+      }
+    }
+    return bestForAngle;
+  };
+
+  const edgeAngles = quad.map((p1, e) => {
+    const p2 = quad[(e + 1) % quad.length];
+    return -Math.atan2(p2.y - p1.y, p2.x - p1.x);
+  });
+  const edgeCandidates = edgeAngles.map((a) => findBestAxisRectAtAngle(a));
+  const rearAligned = edgeCandidates[0];
+  const bestEdgeCandidate = edgeCandidates.reduce(
+    (best, cur) => (cur.areaSqm > best.areaSqm ? cur : best),
+    rearAligned
+  );
+
+  let globalBest = bestEdgeCandidate;
+  for (let deg = 0; deg < 180; deg += 3) {
+    const cand = findBestAxisRectAtAngle((deg * Math.PI) / 180);
+    if (cand.areaSqm > globalBest.areaSqm) globalBest = cand;
   }
+  const coarseDeg = (globalBest.theta * 180) / Math.PI;
+  for (let off = -2.5; off <= 2.5; off += 0.5) {
+    const cand = findBestAxisRectAtAngle(((coarseDeg + off) * Math.PI) / 180);
+    if (cand.areaSqm > globalBest.areaSqm) globalBest = cand;
+  }
+
+  // Prefer flush rear-wall alignment (0 deg) or an exact perimeter edge alignment if within 0.15 m² of global max
+  let chosen = globalBest;
+  if (rearAligned.areaSqm >= globalBest.areaSqm - 0.15) {
+    chosen = rearAligned;
+  } else if (bestEdgeCandidate.areaSqm >= globalBest.areaSqm - 0.15) {
+    chosen = bestEdgeCandidate;
+  }
+
+  const rawRectW = Math.round(chosen.x2 - chosen.x1);
+  const rawRectD = Math.round(chosen.y2 - chosen.y1);
+  const rectCorners = rotatePts(
+    [
+      { x: chosen.x1, y: chosen.y1 },
+      { x: chosen.x2, y: chosen.y1 },
+      { x: chosen.x2, y: chosen.y2 },
+      { x: chosen.x1, y: chosen.y2 },
+    ],
+    -chosen.theta
+  ) as [Point2D, Point2D, Point2D, Point2D];
+
+  const bestRect = {
+    x: Math.round(chosen.x1),
+    y: Math.round(chosen.y1),
+    widthMm: Math.max(400, rawRectW),
+    depthMm: Math.max(400, rawRectD),
+    areaSqm: Math.round(chosen.areaSqm * 100) / 100,
+    angleDeg: Math.round(((chosen.theta * 180) / Math.PI) * 10) / 10,
+    corners: rectCorners,
+  };
 
   const infillAreaSqm = Math.max(0, Math.round((netAreaSqm - bestRect.areaSqm) * 100) / 100);
-  const rx1 = bestRect.x;
-  const rx2 = bestRect.x + bestRect.widthMm;
-  const ry = bestRect.depthMm;
-
-  // Approximate fixed infill wedge/side polygons outside inscribed rectangle for visualization
-  const infillPolygons: Point2D[][] = [];
-  if (infillAreaSqm > 0.05) {
-    // Front/slanted extension polygon between [ (rx1,ry), (rx2,ry) ] and D, C
-    const frontWedge: Point2D[] = [];
-    if (D.y > ry + 20 || D.x < rx1 - 20) frontWedge.push(D);
-    if (C.y > ry + 20 || C.x > rx2 + 20) frontWedge.push(C);
-    if (frontWedge.length > 0) {
-      if (rx1 > 20) infillPolygons.push([A, { x: rx1, y: 0 }, { x: rx1, y: ry }, D]);
-      if (B.x - rx2 > 20) infillPolygons.push([{ x: rx2, y: 0 }, B, C, { x: rx2, y: ry }]);
-      if (C.y > ry + 20 || D.y > ry + 20) {
-        infillPolygons.push([{ x: rx1, y: ry }, { x: rx2, y: ry }, C, D]);
-      }
-    }
-  }
+  const infillPolygons: Point2D[][] = infillAreaSqm > 0.05 ? [quad] : [];
 
   const perimeterMm = rearEdge + rightEdge + frontEdge + leftEdge;
   const rectPerimMm = 2 * bestRect.widthMm + 2 * bestRect.depthMm;
