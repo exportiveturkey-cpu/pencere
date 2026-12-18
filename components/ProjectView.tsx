@@ -46,6 +46,14 @@ export const getSystemForUnit = (unit: { system?: string; selectedFrameProfile?:
   // 3. Infer from selectedFrameProfile
   if (unit.selectedFrameProfile) {
     const code = unit.selectedFrameProfile.toUpperCase();
+    if (code.startsWith('58T')) {
+      const found58T = systems.find(s => s.id === 'kurt-58t' || s.id.includes('58t') || s.name.toUpperCase().includes('58T'));
+      if (found58T) return found58T;
+    }
+    if (code.startsWith('64T') || code.startsWith('KTR64') || code.startsWith('64TH')) {
+      const found64T = systems.find(s => s.id === 'kurt-ktr-64t' || s.id.includes('64t') || s.name.toUpperCase().includes('64T'));
+      if (found64T) return found64T;
+    }
     if (code.startsWith('70T')) {
       const found70T = systems.find(s => s.id === 'kurt-70t-th' || s.id.includes('70t') || s.name.toUpperCase().includes('70T'));
       if (found70T) return found70T;

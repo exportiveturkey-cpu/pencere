@@ -4,6 +4,21 @@ import { ProfileSystem, GlassType, Project, Accessory, CatalogProfileItem, Brand
 export const PROFILE_SYSTEMS: ProfileSystem[] = [
   // --- KURTOĞLU ALÜMİNYUM ---
   { 
+    id: 'kurt-58t', 
+    name: 'Kurtoğlu 58T (Thermal Hinged)', 
+    type: 'hinged',
+    materialType: 'aluminum',
+    uValue: 2.0, frameWidth: 58, frameDepth: 58, sashDepth: 68, thermalBreakWidth: 20, wallThickness: 1.8,
+    pricePerMeter: 92, profileLength: 6.0,
+    laborPricePerKg: 34,
+    laborPricePerKgUsd: 1.00,
+    tiltTurnLaborPrice: 340,
+    tiltTurnLaborPriceUsd: 10.0,
+    correctionConfig: { sashOverlap: 8, glassClearance: 5, mullionCorrection: 0, frameCornerWelding: 0 },
+    profileCodes: { frame: '58T-101-15', sash: '58T-201-15', mullion: '58T-301-15', glazingBead: '58T-401' },
+    profileWeights: { frame: 1.380, sash: 1.560, mullion: 1.440, glazingBead: 0.265 }
+  },
+  { 
     id: 'kurt-ktr-64t', 
     name: 'Kurtoğlu KTR 64T (Thermal Hinged)', 
     type: 'hinged',
@@ -176,7 +191,7 @@ export const BRAND_TENANTS: Record<BrandTenantId, BrandTenant> = {
     systemPrefixes: ['kurt-'],
     domainHint: 'kurtoglu.alumetric.net',
     dealerTitle: 'Kurtoğlu Alüminyum Bayi Portalı',
-    description: 'KTR 64T, 70T-TH, 50LS ve 51LS serilerine özel optimize katalog.'
+    description: '58T, KTR 64T, 70T-TH, 50LS ve 51LS serilerine özel optimize katalog.'
   },
   asas: {
     id: 'asas',
@@ -449,4 +464,27 @@ export const KURTOGLU_KTR64T_CATALOG: CatalogProfileItem[] = [
   { code: '64T-301', weight: 1.520, type: 'mullion', nameTr: 'Orta Kayıt Profili', nameEn: 'Mullion Profile' },
   { code: '64T-302', weight: 1.890, type: 'mullion', nameTr: 'Geniş / Ağır Orta Kayıt', nameEn: 'Heavy Mullion Profile' },
   { code: '64T-303', weight: 2.450, type: 'mullion', nameTr: 'Statik Takviyeli Orta Kayıt', nameEn: 'Reinforced Static Mullion' }
+];
+
+export const KURTOGLU_58T_CATALOG: CatalogProfileItem[] = [
+  // Frame Profiles (Kasa)
+  { code: '58T-101-15', weight: 1.380, type: 'frame', nameTr: 'Kasa Profili (Standart)', nameEn: 'Standard Frame Profile' },
+  { code: '58T-102-15', weight: 1.540, type: 'frame', nameTr: 'Geniş Kasa Profili', nameEn: 'Wide Frame Profile' },
+  { code: '58T-103-15', weight: 1.490, type: 'frame', nameTr: 'Hemyüz Kasa Profili', nameEn: 'Flush Frame Profile' },
+  { code: '58T-112-15', weight: 1.470, type: 'frame', nameTr: 'Dışa Açılır Kasa Profili', nameEn: 'Outward Opening Frame Profile' },
+  { code: '58T-121-15', weight: 1.650, type: 'frame', nameTr: 'Sıva Üstü Pervazlı Kasa', nameEn: 'Flanged / Joint Frame Profile' },
+  { code: '58T-153-15', weight: 1.905, type: 'frame', nameTr: '58T Özel / Muavin Kasa Profili', nameEn: '58T Special Frame Profile' },
+  { code: '58T-151-15', weight: 2.148, type: 'frame', nameTr: '58T Ağır / Geniş Kasa Profili', nameEn: '58T Heavy / Wide Frame Profile' },
+
+  // Sash Profiles (Kanat)
+  { code: '58T-201-15', weight: 1.560, type: 'sash', nameTr: 'Pencere Kanat Profili', nameEn: 'Window Sash Profile' },
+  { code: '58T-202-15', weight: 1.620, type: 'sash', nameTr: 'Dışa Açılır Kanat Profili', nameEn: 'Outward Opening Sash Profile' },
+  { code: '58T-211-15', weight: 1.520, type: 'sash', nameTr: 'İçeri Açılır Düz Kanat', nameEn: 'Inward Opening Flat Sash' },
+  { code: '58T-216-15', weight: 1.980, type: 'sash', nameTr: 'Kapı Kanat Profili', nameEn: 'Door Sash Profile' },
+  { code: '58T-217-15', weight: 2.050, type: 'sash', nameTr: 'Dışa Açılır Kapı Kanat', nameEn: 'Outward Opening Door Sash' },
+
+  // Mullion Profiles (Orta Kayıt)
+  { code: '58T-301-15', weight: 1.440, type: 'mullion', nameTr: 'Orta Kayıt Profili', nameEn: 'Mullion Profile' },
+  { code: '58T-302-15', weight: 1.760, type: 'mullion', nameTr: 'Geniş Orta Kayıt Profili', nameEn: 'Wide Mullion Profile' },
+  { code: '58T-303-15', weight: 2.240, type: 'mullion', nameTr: 'Takviyeli Ağır Orta Kayıt', nameEn: 'Reinforced Heavy Mullion' }
 ];

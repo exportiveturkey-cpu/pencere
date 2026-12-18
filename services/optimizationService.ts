@@ -1,6 +1,6 @@
 
 import { Unit, ProfileSystem, WindowNode, GlassType, UnitShape, Accessory, ProfileBarConfig } from '../types';
-import { GLASS_TYPES, PROFILE_SYSTEMS, KURTOGLU_70T_CATALOG, KURTOGLU_51LS_CATALOG } from '../constants';
+import { GLASS_TYPES, PROFILE_SYSTEMS, KURTOGLU_70T_CATALOG, KURTOGLU_51LS_CATALOG, KURTOGLU_KTR64T_CATALOG, KURTOGLU_58T_CATALOG } from '../constants';
 
 export interface CutPieceDetail {
   id?: string;
@@ -97,7 +97,13 @@ const extractCuts = (unit: Unit, system: ProfileSystem): (CutPieceDetail & { wei
 
   const catalogToUse = system.id === 'kurt-70t-th' 
     ? KURTOGLU_70T_CATALOG 
-    : (system.id === 'kurt-51ls' ? KURTOGLU_51LS_CATALOG : null);
+    : system.id === 'kurt-51ls'
+      ? KURTOGLU_51LS_CATALOG
+      : system.id === 'kurt-ktr-64t'
+        ? KURTOGLU_KTR64T_CATALOG
+        : system.id === 'kurt-58t'
+          ? KURTOGLU_58T_CATALOG
+          : null;
 
   if (catalogToUse) {
     if (unit.selectedFrameProfile) {
