@@ -929,7 +929,7 @@ const getNormalizedSystemId = (sysIdOrName: string, systems: ProfileSystem[], fr
     if (found) return found.id;
   }
 
-  // 3. Infer from frame profile code (e.g., "58T-101-15", "70T-102-18", "51LS-101", "64T-101", etc.)
+  // 3. Infer from frame profile code (e.g., "58T-102-18", "70T-102-18", "51LS-101", "64T-101", etc.)
   if (frameProfileCode) {
     const code = frameProfileCode.toUpperCase();
     if (code.startsWith('58T')) {
@@ -1036,8 +1036,12 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
     if (initialUnit?.selectedFrameProfile) return initialUnit.selectedFrameProfile;
     const initialSysId = getNormalizedSystemId(initialUnit?.system || '', systems, initialUnit?.selectedFrameProfile);
     const sys = systems.find(s => s.id === initialSysId);
+    if (initialSysId === 'kurt-58t' || initialSysId.includes('58t')) {
+      const code = sys?.profileCodes?.frame;
+      if (code && KURTOGLU_58T_CATALOG.some(p => p.type === 'frame' && p.code === code)) return code;
+      return '58T-102-18';
+    }
     if (sys?.profileCodes?.frame) return sys.profileCodes.frame;
-    if (initialSysId === 'kurt-58t' || initialSysId.includes('58t')) return '58T-101-15';
     if (initialSysId === 'kurt-ktr-64t' || initialSysId.includes('64t')) return '64T-101';
     return initialSysId === 'kurt-51ls' ? '51LS-101-00' : '70T-102-18';
   });
@@ -1045,8 +1049,12 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
     if (initialUnit?.selectedSashProfile) return initialUnit.selectedSashProfile;
     const initialSysId = getNormalizedSystemId(initialUnit?.system || '', systems, initialUnit?.selectedFrameProfile);
     const sys = systems.find(s => s.id === initialSysId);
+    if (initialSysId === 'kurt-58t' || initialSysId.includes('58t')) {
+      const code = sys?.profileCodes?.sash;
+      if (code && KURTOGLU_58T_CATALOG.some(p => p.type === 'sash' && p.code === code)) return code;
+      return '58T-201-18';
+    }
     if (sys?.profileCodes?.sash) return sys.profileCodes.sash;
-    if (initialSysId === 'kurt-58t' || initialSysId.includes('58t')) return '58T-201-15';
     if (initialSysId === 'kurt-ktr-64t' || initialSysId.includes('64t')) return '64T-201';
     return initialSysId === 'kurt-51ls' ? '51LS-201-00' : '70T-201-18';
   });
@@ -1054,8 +1062,12 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
     if (initialUnit?.selectedMullionProfile) return initialUnit.selectedMullionProfile;
     const initialSysId = getNormalizedSystemId(initialUnit?.system || '', systems, initialUnit?.selectedFrameProfile);
     const sys = systems.find(s => s.id === initialSysId);
+    if (initialSysId === 'kurt-58t' || initialSysId.includes('58t')) {
+      const code = sys?.profileCodes?.mullion;
+      if (code && KURTOGLU_58T_CATALOG.some(p => p.type === 'mullion' && p.code === code)) return code;
+      return '58T-301-18';
+    }
     if (sys?.profileCodes?.mullion) return sys.profileCodes.mullion;
-    if (initialSysId === 'kurt-58t' || initialSysId.includes('58t')) return '58T-301-15';
     if (initialSysId === 'kurt-ktr-64t' || initialSysId.includes('64t')) return '64T-301';
     return initialSysId === 'kurt-51ls' ? '51LS-301-00' : '70T-301-18';
   });
@@ -1104,14 +1116,14 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
         setSelectedMullionProfile('64T-301');
       }
     } else if (systemId === 'kurt-58t' || systemId.includes('58t')) {
-      if (!selectedFrameProfile.startsWith('58T')) {
-        setSelectedFrameProfile('58T-101-15');
+      if (!KURTOGLU_58T_CATALOG.some(p => p.type === 'frame' && p.code === selectedFrameProfile)) {
+        setSelectedFrameProfile('58T-102-18');
       }
-      if (!selectedSashProfile.startsWith('58T')) {
-        setSelectedSashProfile('58T-201-15');
+      if (!KURTOGLU_58T_CATALOG.some(p => p.type === 'sash' && p.code === selectedSashProfile)) {
+        setSelectedSashProfile('58T-201-18');
       }
-      if (!selectedMullionProfile.startsWith('58T')) {
-        setSelectedMullionProfile('58T-301-15');
+      if (!KURTOGLU_58T_CATALOG.some(p => p.type === 'mullion' && p.code === selectedMullionProfile)) {
+        setSelectedMullionProfile('58T-301-18');
       }
     } else if (sys?.profileCodes) {
       if (sys.profileCodes.frame && selectedFrameProfile !== sys.profileCodes.frame) {
@@ -1303,9 +1315,9 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       setSelectedSashProfile('64T-201');
       setSelectedMullionProfile('64T-301');
     } else if (newSystemId === 'kurt-58t' || newSystemId.includes('58t')) {
-      setSelectedFrameProfile('58T-101-15');
-      setSelectedSashProfile('58T-201-15');
-      setSelectedMullionProfile('58T-301-15');
+      setSelectedFrameProfile('58T-102-18');
+      setSelectedSashProfile('58T-201-18');
+      setSelectedMullionProfile('58T-301-18');
     } else if (targetSystem?.profileCodes) {
       if (targetSystem.profileCodes.frame) setSelectedFrameProfile(targetSystem.profileCodes.frame);
       if (targetSystem.profileCodes.sash) setSelectedSashProfile(targetSystem.profileCodes.sash);
@@ -1388,9 +1400,9 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
           setSelectedSashProfile('64T-201');
           setSelectedMullionProfile('64T-301');
         } else if (firstComp.id === 'kurt-58t' || firstComp.id.includes('58t')) {
-          setSelectedFrameProfile('58T-101-15');
-          setSelectedSashProfile('58T-201-15');
-          setSelectedMullionProfile('58T-301-15');
+          setSelectedFrameProfile('58T-102-18');
+          setSelectedSashProfile('58T-201-18');
+          setSelectedMullionProfile('58T-301-18');
         } else if (firstComp.profileCodes) {
           if (firstComp.profileCodes.frame) setSelectedFrameProfile(firstComp.profileCodes.frame);
           if (firstComp.profileCodes.sash) setSelectedSashProfile(firstComp.profileCodes.sash);
