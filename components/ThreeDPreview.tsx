@@ -18,8 +18,17 @@ interface ThreeDPreviewProps {
   onSnapshotReady?: (dataUrl: string) => void;
 }
 
-const getProfileHexColor = (colorKey?: string, specificColor?: string): number => {
+const getProfileHexColor = (colorKey?: string, specificColor?: string, isPvc = false): number => {
   const combined = `${specificColor || ''} ${colorKey || ''}`.toLowerCase();
+  if (isPvc) {
+    if (combined.includes('wood') || combined.includes('ahsap') || combined.includes('ahşap')) return 0xa67449;
+    if (combined.includes('bronze') || combined.includes('bronz')) return 0xa38f7a;
+    if (combined.includes('9005') || combined.includes('siyah') || combined.includes('black')) return 0x4a4640;
+    if (combined.includes('7016') || combined.includes('antrasit') || combined.includes('anthracite')) return 0xcfc4b4;
+    if (combined.includes('9006') || combined.includes('silver') || combined.includes('gümüş')) return 0xdcd5c9;
+    // Default / white / raw PVC -> warm architectural cream-beige so PVC is clearly distinct from aluminum
+    return 0xe8dfd0;
+  }
   if (combined.includes('9016') || combined.includes('beyaz') || combined.includes('white')) return 0xf8fafc;
   if (combined.includes('7016') || combined.includes('antrasit') || combined.includes('anthracite')) return 0x334155;
   if (combined.includes('9005') || combined.includes('siyah') || combined.includes('black')) return 0x18181b;
@@ -146,14 +155,14 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
     backLight.position.set(0, maxDim, -maxDim);
     scene.add(backLight);
 
-    const aluHex = getProfileHexColor(unit.color, unit.specificColor);
     const isPvc = system.materialType === 'pvc';
     const isSlidingSystem = system.type === 'sliding';
+    const aluHex = getProfileHexColor(unit.color, unit.specificColor, isPvc);
 
     const profileMaterial = new THREE.MeshStandardMaterial({
       color: aluHex,
-      metalness: isPvc ? 0.04 : 0.82,
-      roughness: isPvc ? 0.34 : 0.23,
+      metalness: isPvc ? 0.02 : 0.82,
+      roughness: isPvc ? 0.42 : 0.23,
     });
 
     const thermalBreakMaterial = new THREE.MeshStandardMaterial({
@@ -163,9 +172,9 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
     });
 
     const gasketMaterial = new THREE.MeshStandardMaterial({
-      color: 0x111827, // Matte EPDM gasket trim
+      color: isPvc ? 0x94a3b8 : 0x111827, // Grey TPE gasket for PVC, black EPDM for aluminum
       metalness: 0.02,
-      roughness: 0.88,
+      roughness: isPvc ? 0.75 : 0.88,
     });
 
     const railMaterial = new THREE.MeshStandardMaterial({
