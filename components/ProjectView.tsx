@@ -16,6 +16,7 @@ import { GuillotineOptionsPanel } from './GuillotineOptionsPanel';
 import { ZipBlindOptionsPanel } from './ZipBlindOptionsPanel';
 import { GlassBalconyOptionsPanel } from './GlassBalconyOptionsPanel';
 import { VerticalElevationSVG } from './VerticalElevationSVG';
+import { RectangleRoofPlanSVG } from './RectangleRoofPlanSVG';
 import { GLASS_TYPES, COLOR_GROUPS, PROFILE_SYSTEMS } from '../constants';
 import { analyzeDrawing, generateSalesPitch, analyzeShadingImage, ShadingAnalysisResult } from '../services/geminiService';
 import { generateCNCCSV } from '../services/cncService';
@@ -3767,6 +3768,17 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                               theme={theme}
                                                               compact
                                                             />
+                                                        ) : (item.depth || 0) > 0 && ['bioclimatic-pergola', 'rolling-roof', 'retractable-glass', 'awning'].includes(item.productType) ? (
+                                                            <RectangleRoofPlanSVG
+                                                              widthMm={item.width}
+                                                              depthMm={item.depth || 3000}
+                                                              frontHeightMm={item.frontHeight || item.height}
+                                                              backHeightMm={item.backHeight || item.height}
+                                                              productType={item.productType}
+                                                              lang={lang}
+                                                              theme={theme}
+                                                              compact
+                                                            />
                                                         ) : item.imageUrl ? (
                                                             <img src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" referrerPolicy="no-referrer" />
                                                         ) : (
@@ -4492,6 +4504,18 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                          theme="light"
                                                                          compact={false}
                                                                      />
+                                                                 ) : (item.depth || 0) > 0 && ['bioclimatic-pergola', 'rolling-roof', 'retractable-glass', 'awning'].includes(item.productType) ? (
+                                                                     <RectangleRoofPlanSVG
+                                                                         widthMm={item.width}
+                                                                         depthMm={item.depth || 3000}
+                                                                         frontHeightMm={item.frontHeight || item.height}
+                                                                         backHeightMm={item.backHeight || item.height}
+                                                                         productType={item.productType}
+                                                                         lang={lang}
+                                                                         theme="light"
+                                                                         compact={false}
+                                                                         hideSummaryBar
+                                                                     />
                                                                  ) : item.imageUrl ? (
                                                                      <img src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" referrerPolicy="no-referrer" />
                                                                  ) : (
@@ -4550,7 +4574,11 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                               ? (lang === 'tr'
                                                                                   ? `CAM BALKON · ${item.balconyPanelCount || Math.max(2, Math.ceil(item.width / 750))} KANAT · ${item.balconySystemType === 'sliding' ? 'SÜRME' : 'KATLANIR'} · ${item.balconyOpeningSide === 'center' ? 'ÇİFT YÖN' : item.balconyOpeningSide === 'right' ? 'SAĞA' : 'SOLA'}`
                                                                                   : `GLASS BALCONY · ${item.balconyPanelCount || Math.max(2, Math.ceil(item.width / 750))} PANELS · ${item.balconySystemType === 'sliding' ? 'SLIDING' : 'FOLDING'} · ${item.balconyOpeningSide === 'center' ? 'BOTH WAYS' : item.balconyOpeningSide === 'right' ? 'RIGHT' : 'LEFT'}`)
-                                                                              : (lang === 'tr' ? 'PLAN KESİTİ' : 'PLAN SECTION')}
+                                                                              : (item.depth || 0) > 0 && ['bioclimatic-pergola', 'rolling-roof', 'retractable-glass', 'awning'].includes(item.productType)
+                                                                                ? (lang === 'tr'
+                                                                                    ? `DİKDÖRTGEN PLAN · ${item.width}×${item.depth} MM · NET ${((item.width * (item.depth || 0)) / 1000000).toFixed(2)} m²`
+                                                                                    : `RECT. PLAN · ${item.width}×${item.depth} MM · NET ${((item.width * (item.depth || 0)) / 1000000).toFixed(2)} m²`)
+                                                                                : (lang === 'tr' ? 'PLAN KESİTİ' : 'PLAN SECTION')}
                                                                 </div>
                                                             )}
                                                         </div>
@@ -5257,6 +5285,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     onChangeOvalProjectionMm={setShadingFormOvalProjection}
                                                     ovalSliceCount={shadingFormOvalSlices}
                                                     onChangeOvalSliceCount={setShadingFormOvalSlices}
+                                                    widthMm={shadingFormWidth}
+                                                    depthMm={shadingFormDepth}
                                                     frontHeight={shadingFormFrontHeight}
                                                     backHeight={shadingFormBackHeight}
                                                     currencySymbol={currencySymbol}
@@ -6577,6 +6607,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     onChangeOvalProjectionMm={setShadingFormOvalProjection}
                                                     ovalSliceCount={shadingFormOvalSlices}
                                                     onChangeOvalSliceCount={setShadingFormOvalSlices}
+                                                    widthMm={shadingFormWidth}
+                                                    depthMm={shadingFormDepth}
                                                     frontHeight={shadingFormFrontHeight}
                                                     backHeight={shadingFormBackHeight}
                                                     currencySymbol={currencySymbol}
@@ -9110,6 +9142,8 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                         onChangeOvalProjectionMm={setShadingFormOvalProjection}
                         ovalSliceCount={shadingFormOvalSlices}
                         onChangeOvalSliceCount={setShadingFormOvalSlices}
+                        widthMm={shadingFormWidth}
+                        depthMm={shadingFormDepth}
                         frontHeight={shadingFormFrontHeight}
                         backHeight={shadingFormBackHeight}
                         currencySymbol={currencySymbol}

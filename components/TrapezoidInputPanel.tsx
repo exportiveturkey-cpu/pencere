@@ -4,6 +4,7 @@ import { solveTrapezoidGeometry } from '../services/trapezoidGeometry';
 import { solveOvalGeometry } from '../services/ovalGeometry';
 import { TrapezoidPlanSVG } from './TrapezoidPlanSVG';
 import { OvalPlanSVG } from './OvalPlanSVG';
+import { RectangleRoofPlanSVG } from './RectangleRoofPlanSVG';
 import { AlertCircle, Calculator } from 'lucide-react';
 
 interface TrapezoidInputPanelProps {
@@ -42,6 +43,8 @@ interface TrapezoidInputPanelProps {
   onChangeOvalProjectionMm?: (v: number) => void;
   ovalSliceCount?: number;
   onChangeOvalSliceCount?: (v: number) => void;
+  widthMm?: number;
+  depthMm?: number;
   frontHeight?: number;
   backHeight?: number;
   currencySymbol: string;
@@ -87,6 +90,8 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
   onChangeOvalProjectionMm,
   ovalSliceCount = 3,
   onChangeOvalSliceCount,
+  widthMm,
+  depthMm,
   frontHeight,
   backHeight,
   currencySymbol,
@@ -615,6 +620,46 @@ export const TrapezoidInputPanel: React.FC<TrapezoidInputPanelProps> = ({
             <div className="flex items-start gap-2 text-[11px] text-rose-300 pt-1">
               <AlertCircle size={14} className="shrink-0 mt-0.5 text-rose-400" />
               <span>{lang === 'tr' ? ovalSol.validationErrorTr : ovalSol.validationErrorEn}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {geometryMode === 'rectangle' && (widthMm || 0) > 0 && (depthMm || 0) > 0 && (
+        <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+          <div className="rounded-xl overflow-hidden">
+            <RectangleRoofPlanSVG
+              widthMm={widthMm || 3000}
+              depthMm={depthMm || 3000}
+              frontHeightMm={frontHeight}
+              backHeightMm={backHeight}
+              productType={productType}
+              lang={lang}
+              theme={theme}
+              compact={compact}
+            />
+          </div>
+          {onApplyBomPrice && computedBomCost !== undefined && computedSuggestedPrice !== undefined && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+              <div className="text-[11px] font-mono tabular-nums">
+                <span className="text-slate-400 font-sans">{lang === 'tr' ? 'BOM Maliyet: ' : 'BOM Cost: '}</span>
+                <span className="text-slate-200 font-bold">
+                  {currencySymbol}{computedBomCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+                <span className="text-slate-600 mx-1.5">·</span>
+                <span className="text-slate-400 font-sans">{lang === 'tr' ? 'Önerilen: ' : 'Suggested: '}</span>
+                <span className="text-emerald-400 font-bold">
+                  {currencySymbol}{computedSuggestedPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onApplyBomPrice}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-colors"
+              >
+                <Calculator size={12} />
+                <span>{lang === 'tr' ? 'Fiyata Uygula' : 'Apply Price'}</span>
+              </button>
             </div>
           )}
         </div>
