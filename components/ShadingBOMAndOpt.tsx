@@ -128,11 +128,15 @@ export const DEFAULT_CONFIG: ShadingConfig = {
     'ACC-PRG-KIT': 90,
     'ZIP-GUIDE-45': 20,
     'ZIP-BOX-120': 45,
+    'ZIP-BOX-150': 58,
     'ZIP-BAR-50': 15,
     'ZIP-TUBE-70': 18,
     'FAB-FER-SOL': 15,
+    'FAB-ZIP-BLK': 22,
+    'FAB-ZIP-CLR': 28,
     'MOT-SOM-ZIP': 220,
     'ACC-ZIP-KIT': 5,
+    'ACC-ZIP-SMART': 85,
     'AWN-TUBE-40': 18,
     'AWN-FRONT-80': 22,
     'AWN-ROUT-70': 16,
@@ -146,13 +150,18 @@ export const DEFAULT_CONFIG: ShadingConfig = {
     'GUI-SASH-V': 12,
     'MOT-AG-GUI': 480,
     'ACC-GUI-GLS': 85,
+    'ACC-GUI-GLS-SGL': 55,
     'ACC-GUI-SEAL': 30,
+    'ACC-GUI-TILT': 115,
     'BAL-RAIL-120': 30,
     'BAL-SIDE-80': 18,
     'BAL-SASH-B': 10,
     'BAL-SASH-V': 8,
     'ACC-BAL-GLS': 55,
+    'ACC-BAL-GLS-8': 40,
+    'ACC-BAL-GLS-10': 48,
     'ACC-BAL-ACC': 40,
+    'ACC-BAL-FOLD': 65,
     // Retractable Glass Roof & Winter Garden
     'GLS-RAIL-220': 52,
     'GLS-BEAM-250': 62,
@@ -572,6 +581,12 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
     }
 
   } else if (type === 'zip-blind') {
+    const zipFabric = item.zipFabricType || 'screen';
+    const zipBox = item.zipBoxSize || '125';
+    const zipMount = item.zipMountType || 'in-jamb';
+    const zipControl = item.zipControlType || 'remote';
+    const tubeLen = Math.max(100, w - 30);
+
     // Profiles
     materials.push(applyOverrides({
       category: 'profile',
@@ -580,19 +595,19 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       code: 'ZIP-GUIDE-45',
       quantity: 2 * qty,
       unit: 'pce',
-      dimensions: `${h} mm`,
-      lengths: Array(2).fill(h)
+      dimensions: `${h} mm (${zipMount === 'in-jamb' ? 'Aralık İçi' : 'Yüzey Üstü'})`,
+      lengths: repeatForQty(Array(2).fill(h))
     }));
 
     materials.push(applyOverrides({
       category: 'profile',
-      nameTr: 'Zip Perde Üst Alüminyum Koruma Kutusu',
-      nameEn: 'Zip Screen Head Box Aluminum Cover',
-      code: 'ZIP-BOX-120',
+      nameTr: `Zip Perde Üst Alüminyum Koruma Kutusu (${zipBox} mm)`,
+      nameEn: `Zip Screen Head Box Aluminum Cover (${zipBox} mm)`,
+      code: zipBox === '150' ? 'ZIP-BOX-150' : 'ZIP-BOX-120',
       quantity: 1 * qty,
       unit: 'pce',
       dimensions: `${w} mm`,
-      lengths: [w]
+      lengths: repeatForQty([w])
     }));
 
     materials.push(applyOverrides({
@@ -603,7 +618,7 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       quantity: 1 * qty,
       unit: 'pce',
       dimensions: `${w} mm`,
-      lengths: [w]
+      lengths: repeatForQty([w])
     }));
 
     materials.push(applyOverrides({
@@ -613,17 +628,31 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       code: 'ZIP-TUBE-70',
       quantity: 1 * qty,
       unit: 'pce',
-      dimensions: `${w - 30} mm`,
-      lengths: [w - 30]
+      dimensions: `${tubeLen} mm`,
+      lengths: repeatForQty([tubeLen])
     }));
 
     // Fabric
     const fabricSqm = Math.round(((w * (h + 200)) / 1000000) * 100) / 100;
+    const fabCode = zipFabric === 'blackout' ? 'FAB-ZIP-BLK' : zipFabric === 'transparent' ? 'FAB-ZIP-CLR' : 'FAB-FER-SOL';
+    const fabNameTr =
+      zipFabric === 'blackout'
+        ? `${config.fabricBrand} Blackout Tam Karartma Fermuarlı Kumaş`
+        : zipFabric === 'transparent'
+          ? 'Şeffaf Mika (PVC) Rüzgar Dayanımlı Fermuarlı Panel'
+          : `${config.fabricBrand} Screen (%5) Rüzgar Dayanımlı Fermuarlı Kumaş`;
+    const fabNameEn =
+      zipFabric === 'blackout'
+        ? `${config.fabricBrand} Blackout Zipper Fabric`
+        : zipFabric === 'transparent'
+          ? 'Clear PVC Windproof Zipper Panel'
+          : `${config.fabricBrand} Screen (5%) Wind-Resistant Zipper Fabric`;
+
     materials.push(applyOverrides({
       category: 'fabric',
-      nameTr: `${config.fabricBrand} High-Tex Rüzgar Dayanımlı Fermuarlı Kumaş`,
-      nameEn: `${config.fabricBrand} High-Tex Wind-Resistant Zipper Fabric`,
-      code: 'FAB-FER-SOL',
+      nameTr: fabNameTr,
+      nameEn: fabNameEn,
+      code: fabCode,
       quantity: fabricSqm * qty,
       unit: 'sqm',
       dimensions: `${w}x${h + 200} mm`
@@ -632,12 +661,23 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
     // Motor
     materials.push(applyOverrides({
       category: 'motor',
-      nameTr: `${config.motorBrand} Engel Algılamalı Akıllı Zip Motoru`,
-      nameEn: `${config.motorBrand} Obstacle Detection Smart Zip Motor`,
+      nameTr: `${config.motorBrand} Engel Algılamalı Akıllı Zip Motoru (${zipControl === 'smart' ? 'Akıllı Ev' : zipControl === 'switch' ? 'Butonlu' : 'Kumandalı'})`,
+      nameEn: `${config.motorBrand} Smart Zip Motor (${zipControl === 'smart' ? 'Smart Home' : zipControl === 'switch' ? 'Wall Switch' : 'Remote'})`,
       code: 'MOT-SOM-ZIP',
       quantity: 1 * qty,
       unit: 'pce'
     }));
+
+    if (zipControl === 'smart') {
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: 'Akıllı Ev / Wi-Fi Zip Perde Kontrol Modülü',
+        nameEn: 'Smart Home / Wi-Fi Zip Blind Controller Module',
+        code: 'ACC-ZIP-SMART',
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+    }
 
     // Accessories
     const sideZipperMeters = Math.ceil((2 * h) / 1000);
@@ -728,6 +768,14 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
     }));
 
   } else if (type === 'guillotine') {
+    const panelCount = item.guillotinePanelCount || 3;
+    const isSingleGlass = item.guillotineGlassType === 'single';
+    const hasCleaningTilt = !!item.guillotineCleaningTilt;
+    const sashHCount = panelCount * 2;
+    const sashVCount = panelCount * 2;
+    const panelW = Math.max(100, w - 70);
+    const vLength = Math.round(h / panelCount);
+
     // Profiles
     materials.push(applyOverrides({
       category: 'profile',
@@ -737,7 +785,7 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       quantity: 2 * qty,
       unit: 'pce',
       dimensions: `${h} mm`,
-      lengths: Array(2).fill(h)
+      lengths: repeatForQty([h, h])
     }));
 
     materials.push(applyOverrides({
@@ -748,30 +796,29 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       quantity: 1 * qty,
       unit: 'pce',
       dimensions: `${w} mm`,
-      lengths: [w]
+      lengths: repeatForQty([w])
     }));
 
     materials.push(applyOverrides({
       category: 'profile',
-      nameTr: 'Giyotin Cam Panel Alt/Üst Yatay Baza Profili',
-      nameEn: 'Guillotine Glass Panel Top/Bottom Horizontal Sash Profile',
+      nameTr: `Giyotin Cam Panel Alt/Üst Yatay Baza Profili (${panelCount} Kanat)`,
+      nameEn: `Guillotine Glass Panel Top/Bottom Horizontal Sash Profile (${panelCount} Panels)`,
       code: 'GUI-SASH-H',
-      quantity: 6 * qty,
+      quantity: sashHCount * qty,
       unit: 'pce',
-      dimensions: `${w - 70} mm`,
-      lengths: Array(6).fill(w - 70)
+      dimensions: `${panelW} mm`,
+      lengths: repeatForQty(Array(sashHCount).fill(panelW))
     }));
 
-    const vLength = Math.round(h / 3);
     materials.push(applyOverrides({
       category: 'profile',
-      nameTr: 'Giyotin Cam Panel Yan Dikey Dikme Profili',
-      nameEn: 'Guillotine Glass Panel Side Vertical Sash Profile',
+      nameTr: `Giyotin Cam Panel Yan Dikey Dikme Profili (${panelCount} Kanat)`,
+      nameEn: `Guillotine Glass Panel Side Vertical Sash Profile (${panelCount} Panels)`,
       code: 'GUI-SASH-V',
-      quantity: 6 * qty,
+      quantity: sashVCount * qty,
       unit: 'pce',
       dimensions: `${vLength} mm`,
-      lengths: Array(6).fill(vLength)
+      lengths: repeatForQty(Array(sashVCount).fill(vLength))
     }));
 
     // Motor
@@ -784,15 +831,19 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       unit: 'pce'
     }));
 
-    // Accessories
+    // Glass Panels
     materials.push(applyOverrides({
       category: 'accessory',
-      nameTr: 'Temperli Çift Katmanlı Isıcam Sinerji Cam Paketi (3 Panel)',
-      nameEn: 'Tempered Double Glazed Energy Saving Glass Pack (3 Panels)',
-      code: 'ACC-GUI-GLS',
-      quantity: 3 * qty,
+      nameTr: isSingleGlass
+        ? `8mm Temperli Tek Cam Paketi (${panelCount} Panel)`
+        : `Temperli Çift Katmanlı Isıcam Sinerji Cam Paketi (${panelCount} Panel)`,
+      nameEn: isSingleGlass
+        ? `8mm Tempered Single Glass Pack (${panelCount} Panels)`
+        : `Tempered Double Glazed Energy Saving Glass Pack (${panelCount} Panels)`,
+      code: isSingleGlass ? 'ACC-GUI-GLS-SGL' : 'ACC-GUI-GLS',
+      quantity: panelCount * qty,
       unit: 'pce',
-      dimensions: `${w - 90}x${Math.round(h / 3 - 40)} mm`
+      dimensions: `${Math.max(80, w - 90)}x${Math.max(80, vLength - 40)} mm`
     }));
 
     materials.push(applyOverrides({
@@ -804,32 +855,51 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       unit: 'pce'
     }));
 
+    // Bottom panel cleaning tilt mechanism kit
+    if (hasCleaningTilt) {
+      materials.push(applyOverrides({
+        category: 'accessory',
+        nameTr: 'En Alt Kanat Temizlik Amaçlı İçe Açılır Menteşe, Pim ve Emniyet Kilit Kiti',
+        nameEn: 'Bottom Panel Cleaning Tilt-In Hinge, Pivot Pin & Safety Latch Kit',
+        code: 'ACC-GUI-TILT',
+        quantity: 1 * qty,
+        unit: 'pce'
+      }));
+    }
+
   } else if (type === 'glass-balcony') {
+    const sysType = item.balconySystemType || 'folding';
+    const glsType = item.balconyGlassType || 'insulated';
+    const openSide = item.balconyOpeningSide || 'left';
+    const panelCount = Math.max(2, Math.min(12, item.balconyPanelCount || Math.ceil(w / 750) || 4));
+    const panelW = Math.round(w / panelCount);
+    const sashH = Math.max(100, h - 110);
+    const sysLabelTr = sysType === 'sliding' ? 'Sürme Cam Balkon' : 'Katlanır Cam Balkon';
+    const sysLabelEn = sysType === 'sliding' ? 'Sliding Glass Balcony' : 'Folding Glass Balcony';
+
     // Profiles
     materials.push(applyOverrides({
       category: 'profile',
-      nameTr: 'Sürgülü Cam Balkon Alt & Üst Taşıyıcı Ray Profili',
-      nameEn: 'Sliding Glass Balcony Top & Bottom Track Profile',
+      nameTr: `${sysLabelTr} Alt & Üst Taşıyıcı Ray Profili`,
+      nameEn: `${sysLabelEn} Top & Bottom Track Profile`,
       code: 'BAL-RAIL-120',
       quantity: 2 * qty,
       unit: 'pce',
       dimensions: `${w} mm`,
-      lengths: Array(2).fill(w)
+      lengths: repeatForQty(Array(2).fill(w))
     }));
 
     materials.push(applyOverrides({
       category: 'profile',
-      nameTr: 'Sürgülü Cam Balkon Yan Kasa Bitiş Profili',
-      nameEn: 'Sliding Glass Balcony Side Jamb Finish Profile',
+      nameTr: `${sysLabelTr} Yan Kasa Bitiş Profili`,
+      nameEn: `${sysLabelEn} Side Jamb Finish Profile`,
       code: 'BAL-SIDE-80',
       quantity: 2 * qty,
       unit: 'pce',
       dimensions: `${h} mm`,
-      lengths: Array(2).fill(h)
+      lengths: repeatForQty(Array(2).fill(h))
     }));
 
-    const panelCount = Math.ceil(w / 750) || 4;
-    const panelW = Math.round(w / panelCount);
     materials.push(applyOverrides({
       category: 'profile',
       nameTr: 'Cam Panel Alt/Üst Yatay Alüminyum Baza Profili',
@@ -838,10 +908,9 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       quantity: panelCount * 2 * qty,
       unit: 'pce',
       dimensions: `${panelW} mm`,
-      lengths: Array(panelCount * 2).fill(panelW)
+      lengths: repeatForQty(Array(panelCount * 2).fill(panelW))
     }));
 
-    const sashH = h - 110;
     materials.push(applyOverrides({
       category: 'profile',
       nameTr: 'Cam Panel Kenar Dikey Kenet/Dikme Profil Seti',
@@ -850,25 +919,43 @@ export const getShadingItemBOM = (item: ShadingItem, config: ShadingConfig): Sha
       quantity: panelCount * 2 * qty,
       unit: 'pce',
       dimensions: `${sashH} mm`,
-      lengths: Array(panelCount * 2).fill(sashH)
+      lengths: repeatForQty(Array(panelCount * 2).fill(sashH))
     }));
 
-    // Accessories
+    // Glass units
+    const glsCode = glsType === 'single-8' ? 'ACC-BAL-GLS-8' : glsType === 'single-10' ? 'ACC-BAL-GLS-10' : 'ACC-BAL-GLS';
+    const glsNameTr =
+      glsType === 'single-8'
+        ? '8mm Temperli Tek Cam Balkon Ünitesi'
+        : glsType === 'single-10'
+          ? '10mm Temperli Tek Cam Balkon Ünitesi'
+          : 'Temperli Isıcam Çift Katmanlı Balkon Cam Ünitesi';
+    const glsNameEn =
+      glsType === 'single-8'
+        ? '8mm Tempered Single Balcony Glass Pane'
+        : glsType === 'single-10'
+          ? '10mm Tempered Single Balcony Glass Pane'
+          : 'Tempered Double Glazed Balcony Glass Pane';
+
     materials.push(applyOverrides({
       category: 'accessory',
-      nameTr: 'Temperli Isıcam Çift Katmanlı Balkon Cam Ünitesi',
-      nameEn: 'Tempered Double Glazed Balcony Glass Pane',
-      code: 'ACC-BAL-GLS',
+      nameTr: glsNameTr,
+      nameEn: glsNameEn,
+      code: glsCode,
       quantity: panelCount * qty,
       unit: 'pce',
-      dimensions: `${panelW - 20}x${h - 120} mm`
+      dimensions: `${Math.max(50, panelW - 20)}x${Math.max(100, h - 120)} mm`
     }));
 
     materials.push(applyOverrides({
       category: 'accessory',
-      nameTr: 'Paslanmaz Rulmanlı Çiftli Tekerlek, Kilit, Çekme Kolu ve Mıknatıslı Mıknatıs Conta Kiti',
-      nameEn: 'Stainless Dual Ball-Bearing Wheels, Heavy Duty Lock, Pull Handle & Magnetic Gasket Kit',
-      code: 'ACC-BAL-ACC',
+      nameTr: sysType === 'folding'
+        ? `Katlanır Cam Balkon Menteşe, Tekerlek, Kilit ve Conta Kiti (${openSide === 'center' ? 'Çift Yön' : openSide === 'right' ? 'Sağa' : 'Sola'})`
+        : `Sürme Cam Balkon Çiftli Tekerlek, Kilit, Çekme Kolu ve Conta Kiti (${openSide === 'center' ? 'Çift Yön' : openSide === 'right' ? 'Sağa' : 'Sola'})`,
+      nameEn: sysType === 'folding'
+        ? 'Folding Balcony Hinge, Roller, Lock & Magnetic Gasket Kit'
+        : 'Sliding Balcony Dual Bearing Wheels, Lock, Handle & Gasket Kit',
+      code: sysType === 'folding' ? 'ACC-BAL-FOLD' : 'ACC-BAL-ACC',
       quantity: 1 * qty,
       unit: 'pce'
     }));
@@ -2649,8 +2736,35 @@ export const ShadingBOMAndOpt: React.FC<ShadingBOMAndOptProps> = ({ shadingItems
                           ? `${ovalSummary.mode === 'combo' ? `${ovalSummary.mainWidthMm}+R${ovalSummary.radiusXMm}` : `R${ovalSummary.radiusXMm}`} × ${ovalSummary.depthMm} mm • Net ${ovalSummary.totalNetAreaSqm.toFixed(2)} m² • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
                           : trapSummary && trapSummary.isValid
                             ? `${trapSummary.edgesMm.rearAB}/${trapSummary.edgesMm.frontCD} × ${trapSummary.edgesMm.leftDA}/${trapSummary.edgesMm.rightBC} mm • Net ${trapSummary.netAreaSqm.toFixed(2)} m² • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
-                            : `${item.width}×${item.height}×${item.depth} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
+                            : item.productType === 'guillotine'
+                              ? `${item.width}×${item.height} mm • ${item.guillotinePanelCount || 3} ${lang === 'tr' ? 'Kanat' : 'Panels'} • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                              : item.productType === 'zip-blind'
+                                ? `${item.width}×${item.height} mm • ${item.zipBoxSize || '125'}mm ${lang === 'tr' ? 'Kaset' : 'Box'} • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                                : item.productType === 'glass-balcony'
+                                  ? `${item.width}×${item.height} mm • ${item.balconyPanelCount || Math.max(2, Math.ceil(item.width / 750))} ${lang === 'tr' ? 'Kanat' : 'Panels'} • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                                  : `${item.width}×${item.height}×${item.depth} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
                       </p>
+                      {item.productType === 'guillotine' && (
+                        <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5 print:text-sky-700">
+                          {lang === 'tr'
+                            ? `${item.guillotineGlassType === 'single' ? 'Tek Cam (8mm)' : 'Isıcam'} · ${item.guillotineStackDirection === 'up' ? 'Yukarı Toplanma' : 'Aşağı Toplanma'} · ${item.guillotineCleaningTilt ? 'En Alt: Temizlik İçe Açılır' : 'En Alt: Sabit'}`
+                            : `${item.guillotineGlassType === 'single' ? 'Single Glass (8mm)' : 'Insulated Glass'} · ${item.guillotineStackDirection === 'up' ? 'Stack Up' : 'Stack Down'} · ${item.guillotineCleaningTilt ? 'Bottom: Cleaning Tilt-In' : 'Bottom: Fixed'}`}
+                        </p>
+                      )}
+                      {item.productType === 'zip-blind' && (
+                        <p className="text-[10px] text-indigo-400 font-mono tabular-nums mt-0.5 print:text-indigo-700">
+                          {lang === 'tr'
+                            ? `${item.zipFabricType === 'blackout' ? 'Blackout' : item.zipFabricType === 'transparent' ? 'Şeffaf Mika' : 'Screen (%5)'} · ${item.zipMountType === 'on-face' ? 'Yüzey Üstü' : 'Aralık İçi'} · ${item.zipControlType === 'smart' ? 'Akıllı Ev' : item.zipControlType === 'switch' ? 'Butonlu' : 'Kumandalı'}`
+                            : `${item.zipFabricType === 'blackout' ? 'Blackout' : item.zipFabricType === 'transparent' ? 'Clear PVC' : 'Screen (5%)'} · ${item.zipMountType === 'on-face' ? 'Face Mount' : 'In-Jamb'} · ${item.zipControlType === 'smart' ? 'Smart Home' : item.zipControlType === 'switch' ? 'Switch' : 'Remote'}`}
+                        </p>
+                      )}
+                      {item.productType === 'glass-balcony' && (
+                        <p className="text-[10px] text-teal-400 font-mono tabular-nums mt-0.5 print:text-teal-700">
+                          {lang === 'tr'
+                            ? `${item.balconySystemType === 'sliding' ? 'Sürme' : 'Katlanır'} · ${item.balconyGlassType === 'single-8' ? '8mm Tek' : item.balconyGlassType === 'single-10' ? '10mm Tek' : 'Isıcam'} · ${item.balconyOpeningSide === 'center' ? 'Çift Yön' : item.balconyOpeningSide === 'right' ? 'Sağa Toplanır' : 'Sola Toplanır'}`
+                            : `${item.balconySystemType === 'sliding' ? 'Sliding' : 'Folding'} · ${item.balconyGlassType === 'single-8' ? '8mm Single' : item.balconyGlassType === 'single-10' ? '10mm Single' : 'Insulated'} · ${item.balconyOpeningSide === 'center' ? 'Both Ways' : item.balconyOpeningSide === 'right' ? 'Stack Right' : 'Stack Left'}`}
+                        </p>
+                      )}
                       {trapSummary && trapSummary.isValid && (
                         <p className="text-[10px] text-sky-400 font-mono tabular-nums mt-0.5 print:text-sky-700">
                           {lang === 'tr'

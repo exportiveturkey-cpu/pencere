@@ -350,6 +350,20 @@ export interface ShadingItem {
   louverAngle?: number;
   ledOn?: boolean;
   extension?: number;
+  guillotinePanelCount?: 2 | 3 | 4;
+  guillotineCleaningTilt?: boolean;
+  guillotineGlassType?: 'insulated' | 'single';
+  guillotineStackDirection?: 'down' | 'up';
+  // Zip Perde (zip-blind) specific options
+  zipFabricType?: 'screen' | 'blackout' | 'transparent';
+  zipBoxSize?: '100' | '125' | '150';
+  zipMountType?: 'in-jamb' | 'on-face';
+  zipControlType?: 'remote' | 'switch' | 'smart';
+  // Cam Balkon (glass-balcony) specific options
+  balconySystemType?: 'folding' | 'sliding';
+  balconyPanelCount?: number;
+  balconyGlassType?: 'single-8' | 'single-10' | 'insulated';
+  balconyOpeningSide?: 'left' | 'right' | 'center';
 }
 
 export type BrandTenantId = 'all' | 'kurtoglu' | 'asas' | 'pimapen';

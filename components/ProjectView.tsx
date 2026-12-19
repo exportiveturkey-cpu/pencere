@@ -12,6 +12,9 @@ import { solveOvalGeometry } from '../services/ovalGeometry';
 import { TrapezoidPlanSVG } from './TrapezoidPlanSVG';
 import { OvalPlanSVG } from './OvalPlanSVG';
 import { TrapezoidInputPanel } from './TrapezoidInputPanel';
+import { GuillotineOptionsPanel } from './GuillotineOptionsPanel';
+import { ZipBlindOptionsPanel } from './ZipBlindOptionsPanel';
+import { GlassBalconyOptionsPanel } from './GlassBalconyOptionsPanel';
 import { GLASS_TYPES, COLOR_GROUPS, PROFILE_SYSTEMS } from '../constants';
 import { analyzeDrawing, generateSalesPitch, analyzeShadingImage, ShadingAnalysisResult } from '../services/geminiService';
 import { generateCNCCSV } from '../services/cncService';
@@ -1224,6 +1227,27 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   const [shadingFormOvalProjection, setShadingFormOvalProjection] = useState(2000);
   const [shadingFormOvalSlices, setShadingFormOvalSlices] = useState(3);
 
+  // Guillotine Glass System States
+  const [shadingFormGuiPanels, setShadingFormGuiPanels] = useState<2 | 3 | 4>(3);
+  const [shadingFormGuiCleaningTilt, setShadingFormGuiCleaningTilt] = useState<boolean>(false);
+  const [shadingFormGuiGlassType, setShadingFormGuiGlassType] = useState<'insulated' | 'single'>('insulated');
+  const [shadingFormGuiStackDir, setShadingFormGuiStackDir] = useState<'down' | 'up'>('down');
+
+  // Zip Perde (zip-blind) System States
+  const [shadingFormZipFabric, setShadingFormZipFabric] = useState<'screen' | 'blackout' | 'transparent'>('screen');
+  const [shadingFormZipBoxSize, setShadingFormZipBoxSize] = useState<'100' | '125' | '150'>('125');
+  const [shadingFormZipMount, setShadingFormZipMount] = useState<'in-jamb' | 'on-face'>('in-jamb');
+  const [shadingFormZipControl, setShadingFormZipControl] = useState<'remote' | 'switch' | 'smart'>('remote');
+
+  // Glass Balcony (glass-balcony) System States
+  const [shadingFormBalSystem, setShadingFormBalSystem] = useState<'folding' | 'sliding'>('folding');
+  const [shadingFormBalPanels, setShadingFormBalPanels] = useState<number>(5);
+  const [shadingFormBalGlass, setShadingFormBalGlass] = useState<'single-8' | 'single-10' | 'insulated'>('insulated');
+  const [shadingFormBalOpenSide, setShadingFormBalOpenSide] = useState<'left' | 'right' | 'center'>('left');
+
+  const isVerticalShadingType = (typeId: string) =>
+    typeId === 'guillotine' || typeId === 'zip-blind' || typeId === 'glass-balcony';
+
   const activeTrapezoidSpec: TrapezoidSpec = useMemo(() => ({
     inputMethod: shadingFormTrapMethod,
     rearWidth: shadingFormRearWidth,
@@ -1263,10 +1287,14 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   ]);
 
   const computeShadingPreviewForProduct = useCallback((productTypeId: string) => {
-    const trapSol = shadingFormGeometryMode === 'trapezoid'
+    const isGui = productTypeId === 'guillotine';
+    const isZip = productTypeId === 'zip-blind';
+    const isBal = productTypeId === 'glass-balcony';
+    const isVert = isGui || isZip || isBal;
+    const trapSol = !isVert && shadingFormGeometryMode === 'trapezoid'
       ? solveTrapezoidGeometry(activeTrapezoidSpec, productTypeId)
       : null;
-    const ovalSol = shadingFormGeometryMode === 'oval'
+    const ovalSol = !isVert && shadingFormGeometryMode === 'oval'
       ? solveOvalGeometry(activeOvalSpec, productTypeId)
       : null;
     const effWidth =
@@ -1275,8 +1303,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
         : ovalSol && ovalSol.isValid
           ? ovalSol.totalWidthMm
           : shadingFormWidth;
-    const effDepth =
-      trapSol && trapSol.isValid
+    const effDepth = isVert
+      ? 0
+      : trapSol && trapSol.isValid
         ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC)
         : ovalSol && ovalSol.isValid
           ? ovalSol.depthMm
@@ -1288,11 +1317,23 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
       width: effWidth,
       height: shadingFormHeight,
       depth: effDepth,
-      frontHeight: shadingFormFrontHeight,
-      backHeight: shadingFormBackHeight,
-      geometryMode: shadingFormGeometryMode,
-      trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? activeTrapezoidSpec : undefined,
-      ovalSpec: shadingFormGeometryMode === 'oval' ? activeOvalSpec : undefined,
+      frontHeight: isVert ? shadingFormHeight : shadingFormFrontHeight,
+      backHeight: isVert ? shadingFormHeight : shadingFormBackHeight,
+      geometryMode: isVert ? 'rectangle' : shadingFormGeometryMode,
+      trapezoidSpec: !isVert && shadingFormGeometryMode === 'trapezoid' ? activeTrapezoidSpec : undefined,
+      ovalSpec: !isVert && shadingFormGeometryMode === 'oval' ? activeOvalSpec : undefined,
+      guillotinePanelCount: isGui ? shadingFormGuiPanels : undefined,
+      guillotineCleaningTilt: isGui ? shadingFormGuiCleaningTilt : undefined,
+      guillotineGlassType: isGui ? shadingFormGuiGlassType : undefined,
+      guillotineStackDirection: isGui ? shadingFormGuiStackDir : undefined,
+      zipFabricType: isZip ? shadingFormZipFabric : undefined,
+      zipBoxSize: isZip ? shadingFormZipBoxSize : undefined,
+      zipMountType: isZip ? shadingFormZipMount : undefined,
+      zipControlType: isZip ? shadingFormZipControl : undefined,
+      balconySystemType: isBal ? shadingFormBalSystem : undefined,
+      balconyPanelCount: isBal ? shadingFormBalPanels : undefined,
+      balconyGlassType: isBal ? shadingFormBalGlass : undefined,
+      balconyOpeningSide: isBal ? shadingFormBalOpenSide : undefined,
       quantity: 1,
       unitPrice: shadingFormPrice,
       color: shadingFormColor,
@@ -1307,6 +1348,18 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     shadingFormHeight,
     shadingFormFrontHeight,
     shadingFormBackHeight,
+    shadingFormGuiPanels,
+    shadingFormGuiCleaningTilt,
+    shadingFormGuiGlassType,
+    shadingFormGuiStackDir,
+    shadingFormZipFabric,
+    shadingFormZipBoxSize,
+    shadingFormZipMount,
+    shadingFormZipControl,
+    shadingFormBalSystem,
+    shadingFormBalPanels,
+    shadingFormBalGlass,
+    shadingFormBalOpenSide,
     shadingFormName,
     shadingFormPrice,
     shadingFormColor,
@@ -1352,6 +1405,22 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
       setShadingFormOvalSlices(item.ovalSpec.sliceCount || 3);
     } else {
       setShadingFormGeometryMode('rectangle');
+    }
+    setShadingFormGuiPanels(item.guillotinePanelCount || 3);
+    setShadingFormGuiCleaningTilt(!!item.guillotineCleaningTilt);
+    setShadingFormGuiGlassType(item.guillotineGlassType || 'insulated');
+    setShadingFormGuiStackDir(item.guillotineStackDirection || 'down');
+    setShadingFormZipFabric(item.zipFabricType || 'screen');
+    setShadingFormZipBoxSize(item.zipBoxSize || '125');
+    setShadingFormZipMount(item.zipMountType || 'in-jamb');
+    setShadingFormZipControl(item.zipControlType || 'remote');
+    setShadingFormBalSystem(item.balconySystemType || 'folding');
+    setShadingFormBalPanels(item.balconyPanelCount || Math.max(2, Math.ceil((item.width || 3000) / 750)));
+    setShadingFormBalGlass(item.balconyGlassType || 'insulated');
+    setShadingFormBalOpenSide(item.balconyOpeningSide || 'left');
+    if (isVerticalShadingType(item.productType)) {
+      setShadingFormGeometryMode('rectangle');
+      setShadingFormDepth(0);
     }
   }, []);
 
@@ -1562,12 +1631,17 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   };
 
   const handleSaveShadingItem = () => {
+    const isGui = shadingFormProduct === 'guillotine';
+    const isZip = shadingFormProduct === 'zip-blind';
+    const isBal = shadingFormProduct === 'glass-balcony';
+    const isVert = isGui || isZip || isBal;
     let effWidth = shadingFormWidth;
-    let effDepth = shadingFormDepth;
+    let effDepth = isVert ? 0 : shadingFormDepth;
+    let effGeomMode: 'rectangle' | 'trapezoid' | 'oval' = isVert ? 'rectangle' : shadingFormGeometryMode;
     let effSpec: TrapezoidSpec | undefined;
     let effOvalSpec: OvalSpec | undefined;
 
-    if (shadingFormGeometryMode === 'trapezoid') {
+    if (!isVert && shadingFormGeometryMode === 'trapezoid') {
       const sol = solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct);
       if (!sol.isValid) {
         showToast(
@@ -1580,7 +1654,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
       effWidth = sol.edgesMm.rearAB;
       effDepth = Math.max(sol.edgesMm.leftDA, sol.edgesMm.rightBC);
       effSpec = { ...activeTrapezoidSpec };
-    } else if (shadingFormGeometryMode === 'oval') {
+    } else if (!isVert && shadingFormGeometryMode === 'oval') {
       const oSol = solveOvalGeometry(activeOvalSpec, shadingFormProduct);
       if (!oSol.isValid) {
         showToast(
@@ -1601,6 +1675,21 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
       return;
     }
 
+    const vertFields = {
+      guillotinePanelCount: isGui ? shadingFormGuiPanels : undefined,
+      guillotineCleaningTilt: isGui ? shadingFormGuiCleaningTilt : undefined,
+      guillotineGlassType: isGui ? shadingFormGuiGlassType : undefined,
+      guillotineStackDirection: isGui ? shadingFormGuiStackDir : undefined,
+      zipFabricType: isZip ? shadingFormZipFabric : undefined,
+      zipBoxSize: isZip ? shadingFormZipBoxSize : undefined,
+      zipMountType: isZip ? shadingFormZipMount : undefined,
+      zipControlType: isZip ? shadingFormZipControl : undefined,
+      balconySystemType: isBal ? shadingFormBalSystem : undefined,
+      balconyPanelCount: isBal ? shadingFormBalPanels : undefined,
+      balconyGlassType: isBal ? shadingFormBalGlass : undefined,
+      balconyOpeningSide: isBal ? shadingFormBalOpenSide : undefined,
+    };
+
     if (editingShadingItem) {
       const updated: ShadingItem = {
         ...editingShadingItem,
@@ -1609,11 +1698,12 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
         width: effWidth,
         height: shadingFormHeight,
         depth: effDepth,
-        frontHeight: shadingFormFrontHeight,
-        backHeight: shadingFormBackHeight,
-        geometryMode: shadingFormGeometryMode,
+        frontHeight: isVert ? shadingFormHeight : shadingFormFrontHeight,
+        backHeight: isVert ? shadingFormHeight : shadingFormBackHeight,
+        geometryMode: effGeomMode,
         trapezoidSpec: effSpec,
         ovalSpec: effOvalSpec,
+        ...vertFields,
         quantity: Math.max(1, shadingFormQty),
         unitPrice: shadingFormPrice,
         color: shadingFormColor,
@@ -1634,11 +1724,12 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
         width: effWidth,
         height: shadingFormHeight,
         depth: effDepth,
-        frontHeight: shadingFormFrontHeight,
-        backHeight: shadingFormBackHeight,
-        geometryMode: shadingFormGeometryMode,
+        frontHeight: isVert ? shadingFormHeight : shadingFormFrontHeight,
+        backHeight: isVert ? shadingFormHeight : shadingFormBackHeight,
+        geometryMode: effGeomMode,
         trapezoidSpec: effSpec,
         ovalSpec: effOvalSpec,
+        ...vertFields,
         quantity: Math.max(1, shadingFormQty),
         unitPrice: shadingFormPrice,
         color: shadingFormColor,
@@ -2179,60 +2270,79 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
         )}
 
         {/* ==================== 4. MOTORIZED GUILLOTINE GLASS WINDOW ==================== */}
-        {item.productType === 'guillotine' && (
-          <g>
-            {/* DEEP INTERIOR ROOM WALL VIEWING OUT TO MAJESTIC SUNSET LANDSCAPE */}
-            <rect x="10" y="10" width="180" height="130" rx="6" fill="#cbd5e1" />
-            <rect x="20" y="18" width="160" height="114" rx="4" fill={`url(#skyGrad-${uniqueId})`} />
-            
-            {/* Mountain Skyline backdrop inside window frames */}
-            <path d="M20,110 L60,80 L100,105 L150,70 L180,105 L180,132 L20,132 Z" fill="#0369a1" fillOpacity="0.3" />
-
-            {/* THREE-PANE HEAVY ANODIZED ALUMINUM GUILLOTINE FRAME */}
-            <rect x="25" y="15" width="150" height="116" rx="4" fill="none" stroke={`url(#pillarGrad-${uniqueId})`} strokeWidth="5.5" />
-            <rect x="25" y="15" width="150" height="116" rx="4" fill="none" stroke={shadowColor} strokeWidth="1" />
-
-            {/* Partition cross members / horizontal steel frames */}
-            <rect x="27.5" y="17.5" width="145" height="4" fill={`url(#beamGrad-${uniqueId})`} />
-
-            {/* TOP GLASS PANE (SLIDING INNER ELEMENT WITH GLOSS GLARE EFFECTS) */}
+        {item.productType === 'guillotine' && (() => {
+          const gPanels = item.guillotinePanelCount || 3;
+          const gTilt = !!item.guillotineCleaningTilt;
+          const gStackUp = item.guillotineStackDirection === 'up';
+          const innerTop = 18;
+          const innerH = 110;
+          const barH = 3.5;
+          const paneH = (innerH - barH * gPanels) / gPanels;
+          return (
             <g>
-              <rect x="30.5" y="21.5" width="139" height="31" fill="#bae6fd" fillOpacity="0.25" rx="1.5" />
-              <rect x="30.5" y="21.5" width="139" height="31" fill={`url(#glassReflection-${uniqueId})`} fillOpacity="0.4" rx="1.5" />
-              {/* Glass chamfer edge shines */}
-              <rect x="30.5" y="21.5" width="139" height="31" fill="none" stroke={baseColor} strokeWidth="2" />
+              <rect x="10" y="10" width="180" height="130" rx="6" fill="#cbd5e1" />
+              <rect x="20" y="18" width="160" height="114" rx="4" fill={`url(#skyGrad-${uniqueId})`} />
+              <path d="M20,110 L60,80 L100,105 L150,70 L180,105 L180,132 L20,132 Z" fill="#0369a1" fillOpacity="0.3" />
+              <rect x="25" y="15" width="150" height="116" rx="4" fill="none" stroke={`url(#pillarGrad-${uniqueId})`} strokeWidth="5.5" />
+              <rect x="25" y="15" width="150" height="116" rx="4" fill="none" stroke={shadowColor} strokeWidth="1" />
+              {Array.from({ length: gPanels }).map((_, idx) => {
+                const barY = innerTop + idx * (paneH + barH);
+                const pY = barY + barH;
+                const isTilt = gTilt && idx === gPanels - 1;
+                const isFixed = gStackUp ? idx === 0 : idx === gPanels - 1;
+                return (
+                  <g key={idx}>
+                    <rect x="27.5" y={barY} width="145" height={barH} fill={`url(#beamGrad-${uniqueId})`} />
+                    <rect
+                      x="30.5"
+                      y={pY}
+                      width="139"
+                      height={paneH}
+                      fill={isTilt ? '#fef3c7' : '#bae6fd'}
+                      fillOpacity={isTilt ? 0.28 : isFixed ? 0.16 : 0.24}
+                      rx="1.5"
+                    />
+                    <rect x="30.5" y={pY} width="139" height={paneH} fill={`url(#glassReflection-${uniqueId})`} fillOpacity="0.32" rx="1.5" />
+                    <rect
+                      x="30.5"
+                      y={pY}
+                      width="139"
+                      height={paneH}
+                      fill="none"
+                      stroke={isTilt ? '#f59e0b' : baseColor}
+                      strokeWidth="1.8"
+                      strokeDasharray={isTilt ? '4,2' : undefined}
+                    />
+                    {isTilt && (
+                      <path
+                        d={`M31,${pY + paneH - 1} L100,${pY + 2} L169,${pY + paneH - 1}`}
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth="1.1"
+                        strokeDasharray="3,2"
+                      />
+                    )}
+                  </g>
+                );
+              })}
+              <g opacity="0.85">
+                <path d="M164,28 L164,114" stroke="#f59e0b" strokeWidth="1" strokeDasharray="3,3" />
+                {gStackUp ? (
+                  <path d="M164,25 L161,31 L167,31 Z" fill="#f59e0b" />
+                ) : (
+                  <path d="M164,117 L161,111 L167,111 Z" fill="#f59e0b" />
+                )}
+              </g>
+              <rect x="44" y="61" width="112" height="20" rx="4" fill="#0f172a" fillOpacity="0.9" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
+              <text x="100" y="70" fill="#ffffff" fontWeight="black" fontSize="6.5" textAnchor="middle" fontFamily="sans-serif" letterSpacing="0.6">
+                {item.name.toUpperCase().substring(0, 18)}
+              </text>
+              <text x="100" y="77.5" fill="#7dd3fc" fontWeight="bold" fontSize="5.2" textAnchor="middle" fontFamily="monospace">
+                {gPanels} KANAT{gTilt ? ' · TEMİZLİK' : ''}
+              </text>
             </g>
-
-            {/* MIDDLE GLASS PANE (MID-WAY TRANSITIONING MOTORIZED GLASS FRAME) */}
-            <rect x="27.5" y="52.5" width="145" height="4" fill={`url(#beamGrad-${uniqueId})`} />
-            <g>
-              <rect x="30.5" y="56.5" width="139" height="31" fill="#bae6fd" fillOpacity="0.2" rx="1.5" />
-              <rect x="30.5" y="56.5" width="139" height="31" fill={`url(#glassReflection-${uniqueId})`} fillOpacity="0.35" rx="1.5" />
-              <rect x="30.5" y="56.5" width="139" height="31" fill="none" stroke={baseColor} strokeWidth="2" />
-            </g>
-
-            {/* FIXED BOTTOM COUNTER-BALANCED GLASS BARRIERS */}
-            <rect x="27.5" y="87.5" width="145" height="4" fill={`url(#beamGrad-${uniqueId})`} />
-            <g>
-              <rect x="30.5" y="91.5" width="139" height="31" fill="#bae6fd" fillOpacity="0.15" rx="1.5" />
-              <rect x="30.5" y="91.5" width="139" height="31" fill={`url(#glassReflection-${uniqueId})`} fillOpacity="0.25" rx="1.5" />
-              <rect x="30.5" y="91.5" width="139" height="31" fill="none" stroke={baseColor} strokeWidth="2" />
-            </g>
-
-            {/* REVEALING EXPOSED TRANSMISSION SIDE GUIDE CHAINS & GEAR COVERS */}
-            <g opacity="0.8">
-              <path d="M164,30 L164,110" stroke="#f59e0b" strokeWidth="1" strokeDasharray="3,3" />
-              <path d="M164,28 L161,33 L167,33 Z" fill="#f59e0b" />
-              <path d="M164,114 L161,109 L167,109 Z" fill="#f59e0b" />
-            </g>
-
-            {/* BRAND INSCRIPTION */}
-            <rect x="52" y="62" width="96" height="18" rx="4" fill="#0f172a" fillOpacity="0.9" stroke="rgba(255,255,255,0.15)" strokeWidth="1" />
-            <text x="100" y="74" fill="#ffffff" fontWeight="black" fontSize="7" textAnchor="middle" fontFamily="sans-serif" letterSpacing="0.8">
-              {item.name.toUpperCase().substring(0, 18)}
-            </text>
-          </g>
-        )}
+          );
+        })()}
 
         {/* ==================== 5. FOLDING GLASS BALCONY GLAZING ==================== */}
         {item.productType === 'glass-balcony' && (
@@ -3748,6 +3858,65 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                 <div className="text-white font-bold text-[10px] print:text-black">{trapSol.anglesDeg.A}°·{trapSol.anglesDeg.B}°·{trapSol.anglesDeg.C}°·{trapSol.anglesDeg.D}°</div>
                                                             </div>
                                                         </div>
+                                                    ) : item.productType === 'guillotine' ? (
+                                                        <div className="grid grid-cols-4 gap-1.5">
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{t(lang, 'width') || 'En'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.width} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Yükseklik' : 'Height'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.height} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Kanat' : 'Panels'}</label>
+                                                                <div className="text-sky-400 font-mono font-bold text-[11px] print:text-sky-700">{item.guillotinePanelCount || 3} {lang === 'tr' ? 'Ad.' : 'pcs'}</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Alt Kanat' : 'Bottom'}</label>
+                                                                <div className={`font-bold text-[10px] ${item.guillotineCleaningTilt ? 'text-amber-400 print:text-amber-700' : 'text-slate-300 print:text-slate-700'}`}>
+                                                                    {item.guillotineCleaningTilt ? (lang === 'tr' ? 'İçe Açılır' : 'Tilt-In') : (lang === 'tr' ? 'Sabit' : 'Fixed')}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    ) : item.productType === 'zip-blind' ? (
+                                                        <div className="grid grid-cols-4 gap-1.5">
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{t(lang, 'width') || 'En'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.width} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Yükseklik' : 'Height'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.height} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Kumaş' : 'Fabric'}</label>
+                                                                <div className="text-indigo-400 font-bold text-[10px] print:text-indigo-700">{item.zipFabricType === 'blackout' ? 'Blackout' : item.zipFabricType === 'transparent' ? (lang === 'tr' ? 'Şeffaf' : 'Clear') : 'Screen'}</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Kaset' : 'Box'}</label>
+                                                                <div className="text-slate-200 font-mono font-bold text-[10px] print:text-slate-700">{item.zipBoxSize || '125'} mm</div>
+                                                            </div>
+                                                        </div>
+                                                    ) : item.productType === 'glass-balcony' ? (
+                                                        <div className="grid grid-cols-4 gap-1.5">
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{t(lang, 'width') || 'En'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.width} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Yükseklik' : 'Height'}</label>
+                                                                <div className="text-white font-mono font-bold text-[11px] print:text-black">{item.height} mm</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Kanat' : 'Panels'}</label>
+                                                                <div className="text-teal-400 font-mono font-bold text-[11px] print:text-teal-700">{item.balconyPanelCount || Math.max(2, Math.ceil(item.width / 750))} {lang === 'tr' ? 'Ad.' : 'pcs'}</div>
+                                                            </div>
+                                                            <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
+                                                                <label className="block text-[8px] text-slate-500 mb-0.5 uppercase font-bold tracking-widest print:text-slate-400">{lang === 'tr' ? 'Açılım' : 'System'}</label>
+                                                                <div className="text-slate-200 font-bold text-[10px] print:text-slate-700">{item.balconySystemType === 'sliding' ? (lang === 'tr' ? 'Sürme' : 'Sliding') : (lang === 'tr' ? 'Katlanır' : 'Folding')}</div>
+                                                            </div>
+                                                        </div>
                                                     ) : (
                                                         <div className="grid grid-cols-4 gap-1.5">
                                                             <div className="bg-slate-900/50 p-2 rounded-xl border border-white/5 print:bg-slate-50 print:border-slate-200">
@@ -4409,6 +4578,42 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                             <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium"><span>{lang === 'tr' ? 'RAL Profil Boya Rengi:' : 'RAL Powder Coating Color:'}</span> <span className="font-bold text-slate-900">{item.color}</span></div>
                                                             {item.notes && <div className="text-xs text-slate-500 mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/50 max-w-sm italic">"{item.notes}"</div>}
                                                         </div>
+                                                    ) : item.productType === 'guillotine' ? (
+                                                        <div className="space-y-1 mb-4">
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{t(lang, 'width') || 'Genişlik'}:</span> <span className="font-bold text-slate-900 font-mono">{item.width} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Yükseklik:' : 'Height:'}</span> <span className="font-bold text-slate-900 font-mono">{item.height} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Kanat Sayısı:' : 'Panel Count:'}</span> <span className="font-bold text-slate-900 font-mono">{item.guillotinePanelCount || 3} {lang === 'tr' ? 'Kanat' : 'Panels'}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'En Alt Kanat:' : 'Bottom Panel:'}</span> <span className="font-bold text-slate-900">{item.guillotineCleaningTilt ? (lang === 'tr' ? 'Temizlik Amaçlı İçe Açılır' : 'Cleaning Tilt-In') : (lang === 'tr' ? 'Sabit' : 'Fixed')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Cam Tipi:' : 'Glass Type:'}</span> <span className="font-bold text-slate-900">{item.guillotineGlassType === 'single' ? (lang === 'tr' ? '8mm Tek Temperli' : '8mm Single Tempered') : (lang === 'tr' ? 'Temperli Isıcam' : 'Tempered Insulated')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Toplanma Yönü:' : 'Stack Direction:'}</span> <span className="font-bold text-slate-900">{item.guillotineStackDirection === 'up' ? (lang === 'tr' ? 'Yukarı' : 'Top') : (lang === 'tr' ? 'Aşağı' : 'Bottom')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{t(lang, 'area')}:</span> <span className="font-bold text-slate-900 font-mono">{((item.width * item.height) / 1000000).toFixed(2)} m²</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'RAL Profil Boya Rengi:' : 'RAL Powder Coating Color:'}</span> <span className="font-bold text-slate-900">{item.color}</span></div>
+                                                            {item.notes && <div className="text-xs text-slate-500 mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/50 max-w-sm italic">"{item.notes}"</div>}
+                                                        </div>
+                                                    ) : item.productType === 'zip-blind' ? (
+                                                        <div className="space-y-1 mb-4">
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{t(lang, 'width') || 'Genişlik'}:</span> <span className="font-bold text-slate-900 font-mono">{item.width} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Yükseklik:' : 'Height:'}</span> <span className="font-bold text-slate-900 font-mono">{item.height} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Kumaş Tipi:' : 'Fabric Type:'}</span> <span className="font-bold text-slate-900">{item.zipFabricType === 'blackout' ? (lang === 'tr' ? 'Blackout (Karartma)' : 'Blackout') : item.zipFabricType === 'transparent' ? (lang === 'tr' ? 'Şeffaf Mika (PVC)' : 'Clear PVC') : (lang === 'tr' ? 'Screen (%5)' : 'Screen (5%)')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Kaset Kutusu:' : 'Cassette Box:'}</span> <span className="font-bold text-slate-900 font-mono">{item.zipBoxSize || '125'} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Montaj Tipi:' : 'Mounting:'}</span> <span className="font-bold text-slate-900">{item.zipMountType === 'on-face' ? (lang === 'tr' ? 'Duvar / Yüzey Üstü' : 'Face Mount') : (lang === 'tr' ? 'Aralık İçi' : 'In-Jamb')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Kontrol:' : 'Control:'}</span> <span className="font-bold text-slate-900">{item.zipControlType === 'smart' ? (lang === 'tr' ? 'Akıllı Ev / Wi-Fi' : 'Smart Home') : item.zipControlType === 'switch' ? (lang === 'tr' ? 'Butonlu' : 'Wall Switch') : (lang === 'tr' ? 'Kumandalı' : 'Remote')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{t(lang, 'area')}:</span> <span className="font-bold text-slate-900 font-mono">{((item.width * item.height) / 1000000).toFixed(2)} m²</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'RAL Profil Boya Rengi:' : 'RAL Powder Coating Color:'}</span> <span className="font-bold text-slate-900">{item.color}</span></div>
+                                                            {item.notes && <div className="text-xs text-slate-500 mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/50 max-w-sm italic">"{item.notes}"</div>}
+                                                        </div>
+                                                    ) : item.productType === 'glass-balcony' ? (
+                                                        <div className="space-y-1 mb-4">
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{t(lang, 'width') || 'Genişlik'}:</span> <span className="font-bold text-slate-900 font-mono">{item.width} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Yükseklik:' : 'Height:'}</span> <span className="font-bold text-slate-900 font-mono">{item.height} mm</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Sistem Tipi:' : 'System Type:'}</span> <span className="font-bold text-slate-900">{item.balconySystemType === 'sliding' ? (lang === 'tr' ? 'Sürme Cam Balkon' : 'Sliding') : (lang === 'tr' ? 'Katlanır Cam Balkon' : 'Folding')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Kanat Sayısı:' : 'Panel Count:'}</span> <span className="font-bold text-slate-900 font-mono">{item.balconyPanelCount || Math.max(2, Math.ceil(item.width / 750))} {lang === 'tr' ? 'Kanat' : 'Panels'}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Cam Tipi:' : 'Glass Type:'}</span> <span className="font-bold text-slate-900">{item.balconyGlassType === 'single-8' ? (lang === 'tr' ? '8mm Tek Temperli' : '8mm Single') : item.balconyGlassType === 'single-10' ? (lang === 'tr' ? '10mm Tek Temperli' : '10mm Single') : (lang === 'tr' ? 'Temperli Isıcam' : 'Tempered Insulated')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'Toplanma Yönü:' : 'Opening Direction:'}</span> <span className="font-bold text-slate-900">{item.balconyOpeningSide === 'center' ? (lang === 'tr' ? 'Çift Yön' : 'Both Ways') : item.balconyOpeningSide === 'right' ? (lang === 'tr' ? 'Sağa Toplanır' : 'Stack Right') : (lang === 'tr' ? 'Sola Toplanır' : 'Stack Left')}</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{t(lang, 'area')}:</span> <span className="font-bold text-slate-900 font-mono">{((item.width * item.height) / 1000000).toFixed(2)} m²</span></div>
+                                                            <div className="text-xs text-slate-500 flex justify-between w-[250px] font-medium font-sans"><span>{lang === 'tr' ? 'RAL Profil Boya Rengi:' : 'RAL Powder Coating Color:'}</span> <span className="font-bold text-slate-900">{item.color}</span></div>
+                                                            {item.notes && <div className="text-xs text-slate-500 mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/50 max-w-sm italic">"{item.notes}"</div>}
+                                                        </div>
                                                     ) : (
                                                         <div className="space-y-1 mb-4">
                                                             <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium font-sans"><span>{t(lang, 'width') || 'Genişlik'}:</span> <span className="font-bold text-slate-900 font-mono">{item.width} mm</span></div>
@@ -4872,6 +5077,12 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     return;
                                                 }
                                                 setShadingFormProduct(val);
+                                                if (isVerticalShadingType(val)) {
+                                                    setShadingFormGeometryMode('rectangle');
+                                                    setShadingFormDepth(0);
+                                                    setShadingFormFrontHeight(shadingFormHeight);
+                                                    setShadingFormBackHeight(shadingFormHeight);
+                                                }
                                                 // auto-update default names and images based on type
                                                 const found = productTypes.find(t => t.id === val);
                                                 if (found) {
@@ -4906,61 +5117,161 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 </div>
 
                                 {(() => {
+                                    const isGui = shadingFormProduct === 'guillotine';
+                                    const isZip = shadingFormProduct === 'zip-blind';
+                                    const isBal = shadingFormProduct === 'glass-balcony';
+                                    const isVert = isGui || isZip || isBal;
                                     const previewPrice = computeShadingPreviewForProduct(shadingFormProduct);
-                                    const isTrapValid = shadingFormGeometryMode !== 'trapezoid' || solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct).isValid;
-                                    const isOvalValid = shadingFormGeometryMode !== 'oval' || solveOvalGeometry(activeOvalSpec, shadingFormProduct).isValid;
-                                    const isRectValid = shadingFormGeometryMode !== 'rectangle' || (shadingFormWidth > 0 && shadingFormHeight > 0);
+                                    const isTrapValid = isVert || shadingFormGeometryMode !== 'trapezoid' || solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct).isValid;
+                                    const isOvalValid = isVert || shadingFormGeometryMode !== 'oval' || solveOvalGeometry(activeOvalSpec, shadingFormProduct).isValid;
+                                    const isRectValid = isVert || shadingFormGeometryMode === 'rectangle' ? (shadingFormWidth > 0 && shadingFormHeight > 0) : true;
                                     const isFormValid = isTrapValid && isOvalValid && isRectValid && shadingFormQty >= 1;
                                     return (
                                         <>
-                                            <TrapezoidInputPanel
-                                                lang={lang}
-                                                productType={shadingFormProduct}
-                                                geometryMode={shadingFormGeometryMode}
-                                                onChangeGeometryMode={setShadingFormGeometryMode}
-                                                inputMethod={shadingFormTrapMethod}
-                                                onChangeInputMethod={setShadingFormTrapMethod}
-                                                rearWidth={shadingFormRearWidth}
-                                                onChangeRearWidth={setShadingFormRearWidth}
-                                                frontWidth={shadingFormFrontWidth}
-                                                onChangeFrontWidth={setShadingFormFrontWidth}
-                                                leftDepth={shadingFormLeftDepth}
-                                                onChangeLeftDepth={setShadingFormLeftDepth}
-                                                rightDepth={shadingFormRightDepth}
-                                                onChangeRightDepth={setShadingFormRightDepth}
-                                                diagonalAC={shadingFormDiagonalAC}
-                                                onChangeDiagonalAC={setShadingFormDiagonalAC}
-                                                frontShiftMm={shadingFormFrontShiftMm}
-                                                onChangeFrontShiftMm={setShadingFormFrontShiftMm}
-                                                bayCount={shadingFormBayCount}
-                                                onChangeBayCount={setShadingFormBayCount}
-                                                ovalMode={shadingFormOvalMode}
-                                                onChangeOvalMode={setShadingFormOvalMode}
-                                                ovalWingSide={shadingFormOvalWingSide}
-                                                onChangeOvalWingSide={setShadingFormOvalWingSide}
-                                                ovalMainWidthMm={shadingFormOvalMainWidth}
-                                                onChangeOvalMainWidthMm={setShadingFormOvalMainWidth}
-                                                ovalDepthMm={shadingFormOvalDepth}
-                                                onChangeOvalDepthMm={setShadingFormOvalDepth}
-                                                ovalMainBayCount={shadingFormOvalMainBays}
-                                                onChangeOvalMainBayCount={setShadingFormOvalMainBays}
-                                                ovalProjectionMm={shadingFormOvalProjection}
-                                                onChangeOvalProjectionMm={setShadingFormOvalProjection}
-                                                ovalSliceCount={shadingFormOvalSlices}
-                                                onChangeOvalSliceCount={setShadingFormOvalSlices}
-                                                frontHeight={shadingFormFrontHeight}
-                                                backHeight={shadingFormBackHeight}
-                                                currencySymbol={currencySymbol}
-                                                computedBomCost={previewPrice.totalCost}
-                                                computedSuggestedPrice={previewPrice.finalPrice}
-                                                onApplyBomPrice={() => {
-                                                    setShadingFormPrice(previewPrice.finalPrice);
-                                                    showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
-                                                }}
-                                                theme={theme}
-                                            />
+                                            {isGui ? (
+                                                <GuillotineOptionsPanel
+                                                    lang={lang}
+                                                    widthMm={shadingFormWidth}
+                                                    heightMm={shadingFormHeight}
+                                                    panelCount={shadingFormGuiPanels}
+                                                    onChangePanelCount={setShadingFormGuiPanels}
+                                                    cleaningTilt={shadingFormGuiCleaningTilt}
+                                                    onChangeCleaningTilt={setShadingFormGuiCleaningTilt}
+                                                    glassType={shadingFormGuiGlassType}
+                                                    onChangeGlassType={setShadingFormGuiGlassType}
+                                                    stackDirection={shadingFormGuiStackDir}
+                                                    onChangeStackDirection={setShadingFormGuiStackDir}
+                                                    currencySymbol={currencySymbol}
+                                                    computedBomCost={previewPrice.totalCost}
+                                                    computedSuggestedPrice={previewPrice.finalPrice}
+                                                    onApplyBomPrice={() => {
+                                                        setShadingFormPrice(previewPrice.finalPrice);
+                                                        showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                                                    }}
+                                                    theme={theme}
+                                                />
+                                            ) : isZip ? (
+                                                <ZipBlindOptionsPanel
+                                                    lang={lang}
+                                                    widthMm={shadingFormWidth}
+                                                    heightMm={shadingFormHeight}
+                                                    fabricType={shadingFormZipFabric}
+                                                    onChangeFabricType={setShadingFormZipFabric}
+                                                    boxSize={shadingFormZipBoxSize}
+                                                    onChangeBoxSize={setShadingFormZipBoxSize}
+                                                    mountType={shadingFormZipMount}
+                                                    onChangeMountType={setShadingFormZipMount}
+                                                    controlType={shadingFormZipControl}
+                                                    onChangeControlType={setShadingFormZipControl}
+                                                    currencySymbol={currencySymbol}
+                                                    computedBomCost={previewPrice.totalCost}
+                                                    computedSuggestedPrice={previewPrice.finalPrice}
+                                                    onApplyBomPrice={() => {
+                                                        setShadingFormPrice(previewPrice.finalPrice);
+                                                        showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                                                    }}
+                                                    theme={theme}
+                                                />
+                                            ) : isBal ? (
+                                                <GlassBalconyOptionsPanel
+                                                    lang={lang}
+                                                    widthMm={shadingFormWidth}
+                                                    heightMm={shadingFormHeight}
+                                                    systemType={shadingFormBalSystem}
+                                                    onChangeSystemType={setShadingFormBalSystem}
+                                                    panelCount={shadingFormBalPanels}
+                                                    onChangePanelCount={setShadingFormBalPanels}
+                                                    glassType={shadingFormBalGlass}
+                                                    onChangeGlassType={setShadingFormBalGlass}
+                                                    openingSide={shadingFormBalOpenSide}
+                                                    onChangeOpeningSide={setShadingFormBalOpenSide}
+                                                    currencySymbol={currencySymbol}
+                                                    computedBomCost={previewPrice.totalCost}
+                                                    computedSuggestedPrice={previewPrice.finalPrice}
+                                                    onApplyBomPrice={() => {
+                                                        setShadingFormPrice(previewPrice.finalPrice);
+                                                        showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                                                    }}
+                                                    theme={theme}
+                                                />
+                                            ) : (
+                                                <TrapezoidInputPanel
+                                                    lang={lang}
+                                                    productType={shadingFormProduct}
+                                                    geometryMode={shadingFormGeometryMode}
+                                                    onChangeGeometryMode={setShadingFormGeometryMode}
+                                                    inputMethod={shadingFormTrapMethod}
+                                                    onChangeInputMethod={setShadingFormTrapMethod}
+                                                    rearWidth={shadingFormRearWidth}
+                                                    onChangeRearWidth={setShadingFormRearWidth}
+                                                    frontWidth={shadingFormFrontWidth}
+                                                    onChangeFrontWidth={setShadingFormFrontWidth}
+                                                    leftDepth={shadingFormLeftDepth}
+                                                    onChangeLeftDepth={setShadingFormLeftDepth}
+                                                    rightDepth={shadingFormRightDepth}
+                                                    onChangeRightDepth={setShadingFormRightDepth}
+                                                    diagonalAC={shadingFormDiagonalAC}
+                                                    onChangeDiagonalAC={setShadingFormDiagonalAC}
+                                                    frontShiftMm={shadingFormFrontShiftMm}
+                                                    onChangeFrontShiftMm={setShadingFormFrontShiftMm}
+                                                    bayCount={shadingFormBayCount}
+                                                    onChangeBayCount={setShadingFormBayCount}
+                                                    ovalMode={shadingFormOvalMode}
+                                                    onChangeOvalMode={setShadingFormOvalMode}
+                                                    ovalWingSide={shadingFormOvalWingSide}
+                                                    onChangeOvalWingSide={setShadingFormOvalWingSide}
+                                                    ovalMainWidthMm={shadingFormOvalMainWidth}
+                                                    onChangeOvalMainWidthMm={setShadingFormOvalMainWidth}
+                                                    ovalDepthMm={shadingFormOvalDepth}
+                                                    onChangeOvalDepthMm={setShadingFormOvalDepth}
+                                                    ovalMainBayCount={shadingFormOvalMainBays}
+                                                    onChangeOvalMainBayCount={setShadingFormOvalMainBays}
+                                                    ovalProjectionMm={shadingFormOvalProjection}
+                                                    onChangeOvalProjectionMm={setShadingFormOvalProjection}
+                                                    ovalSliceCount={shadingFormOvalSlices}
+                                                    onChangeOvalSliceCount={setShadingFormOvalSlices}
+                                                    frontHeight={shadingFormFrontHeight}
+                                                    backHeight={shadingFormBackHeight}
+                                                    currencySymbol={currencySymbol}
+                                                    computedBomCost={previewPrice.totalCost}
+                                                    computedSuggestedPrice={previewPrice.finalPrice}
+                                                    onApplyBomPrice={() => {
+                                                        setShadingFormPrice(previewPrice.finalPrice);
+                                                        showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                                                    }}
+                                                    theme={theme}
+                                                />
+                                            )}
 
-                                            {shadingFormGeometryMode === 'rectangle' ? (
+                                            {isVert ? (
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Genişlik (mm)' : 'Width (mm)'}</label>
+                                                        <input
+                                                            type="number"
+                                                            min={300}
+                                                            value={shadingFormWidth}
+                                                            onChange={(e) => setShadingFormWidth(Number(e.target.value))}
+                                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Yükseklik (mm)' : 'Height (mm)'}</label>
+                                                        <input
+                                                            type="number"
+                                                            min={300}
+                                                            value={shadingFormHeight}
+                                                            onChange={(e) => {
+                                                                const val = Number(e.target.value);
+                                                                setShadingFormHeight(val);
+                                                                setShadingFormFrontHeight(val);
+                                                                setShadingFormBackHeight(val);
+                                                            }}
+                                                            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-200 text-xs font-mono outline-none focus:border-indigo-500/50"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            ) : shadingFormGeometryMode === 'rectangle' ? (
                                                 <div className="grid grid-cols-3 gap-2">
                                                     <div className="space-y-1">
                                                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{lang === 'tr' ? 'Genişlik (mm)' : 'Width (mm)'}</label>
@@ -5165,17 +5476,17 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 type="button"
                                                 disabled={!isFormValid}
                                                 onClick={() => {
-                                                    const trapSol = shadingFormGeometryMode === 'trapezoid'
+                                                    const trapSol = !isVert && shadingFormGeometryMode === 'trapezoid'
                                                       ? solveTrapezoidGeometry(activeTrapezoidSpec, shadingFormProduct)
                                                       : null;
-                                                    const ovalSol = shadingFormGeometryMode === 'oval'
+                                                    const ovalSol = !isVert && shadingFormGeometryMode === 'oval'
                                                       ? solveOvalGeometry(activeOvalSpec, shadingFormProduct)
                                                       : null;
-                                                    if (shadingFormGeometryMode === 'trapezoid' && (!trapSol || !trapSol.isValid)) {
+                                                    if (!isVert && shadingFormGeometryMode === 'trapezoid' && (!trapSol || !trapSol.isValid)) {
                                                       showToast(lang === 'tr' ? 'Geçerli bir yamuk geometrisi girin.' : 'Enter valid trapezoid geometry.', 'error');
                                                       return;
                                                     }
-                                                    if (shadingFormGeometryMode === 'oval' && (!ovalSol || !ovalSol.isValid)) {
+                                                    if (!isVert && shadingFormGeometryMode === 'oval' && (!ovalSol || !ovalSol.isValid)) {
                                                       showToast(lang === 'tr' ? 'Geçerli bir oval geometrisi girin.' : 'Enter valid oval geometry.', 'error');
                                                       return;
                                                     }
@@ -5185,12 +5496,30 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         name: shadingFormName || (lang === 'tr' ? 'Gölgelendirme Pozu' : 'Shading Item'),
                                                         width: trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : ovalSol && ovalSol.isValid ? ovalSol.totalWidthMm : shadingFormWidth,
                                                         height: shadingFormHeight,
-                                                        depth: trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : ovalSol && ovalSol.isValid ? ovalSol.depthMm : shadingFormDepth,
-                                                        frontHeight: shadingFormFrontHeight,
-                                                        backHeight: shadingFormBackHeight,
-                                                        geometryMode: shadingFormGeometryMode,
-                                                        trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? { ...activeTrapezoidSpec } : undefined,
-                                                        ovalSpec: shadingFormGeometryMode === 'oval' ? { ...activeOvalSpec } : undefined,
+                                                        depth: isVert ? 0 : trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : ovalSol && ovalSol.isValid ? ovalSol.depthMm : shadingFormDepth,
+                                                        frontHeight: isVert ? shadingFormHeight : shadingFormFrontHeight,
+                                                        backHeight: isVert ? shadingFormHeight : shadingFormBackHeight,
+                                                        geometryMode: isVert ? 'rectangle' : shadingFormGeometryMode,
+                                                        trapezoidSpec: !isVert && shadingFormGeometryMode === 'trapezoid' ? { ...activeTrapezoidSpec } : undefined,
+                                                        ovalSpec: !isVert && shadingFormGeometryMode === 'oval' ? { ...activeOvalSpec } : undefined,
+                                                        ...(isGui ? {
+                                                            guillotinePanelCount: shadingFormGuiPanels,
+                                                            guillotineCleaningTilt: shadingFormGuiCleaningTilt,
+                                                            guillotineGlassType: shadingFormGuiGlassType,
+                                                            guillotineStackDirection: shadingFormGuiStackDir,
+                                                        } : {}),
+                                                        ...(isZip ? {
+                                                            zipFabricType: shadingFormZipFabric,
+                                                            zipBoxSize: shadingFormZipBoxSize,
+                                                            zipMountType: shadingFormZipMount,
+                                                            zipControlType: shadingFormZipControl,
+                                                        } : {}),
+                                                        ...(isBal ? {
+                                                            balconySystemType: shadingFormBalSystem,
+                                                            balconyPanelCount: shadingFormBalPanels,
+                                                            balconyGlassType: shadingFormBalGlass,
+                                                            balconyOpeningSide: shadingFormBalOpenSide,
+                                                        } : {}),
                                                         quantity: Math.max(1, shadingFormQty),
                                                         unitPrice: shadingFormPrice,
                                                         color: shadingFormColor,
@@ -5264,7 +5593,13 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                           ? `${itemOval.mode === 'combo' ? `${itemOval.mainWidthMm}+R${itemOval.radiusXMm}` : `R${itemOval.radiusXMm}`} × ${itemOval.depthMm} mm · ${itemOval.totalNetAreaSqm.toFixed(2)} m² · ${itemOval.slices.length} ${lang === 'tr' ? 'Dilim' : 'Sl.'} · ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
                                                           : itemTrap && itemTrap.isValid
                                                             ? `${itemTrap.edgesMm.rearAB}/${itemTrap.edgesMm.frontCD} × ${itemTrap.edgesMm.leftDA}/${itemTrap.edgesMm.rightBC} mm · ${itemTrap.netAreaSqm.toFixed(2)} m² · ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
-                                                            : `${lang === 'tr' ? 'G:' : 'W:'}${item.width} ${lang === 'tr' ? 'Aç:' : 'Proj:'}${item.depth || 0} ${lang === 'tr' ? 'Ön Y:' : 'Fr H:'}${item.frontHeight || item.height} ${lang === 'tr' ? 'Ark Y:' : 'Bk H:'}${item.backHeight || item.height} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
+                                                            : item.productType === 'guillotine'
+                                                              ? `${item.width}×${item.height} mm · ${item.guillotinePanelCount || 3} ${lang === 'tr' ? 'Kanat' : 'Panels'}${item.guillotineCleaningTilt ? (lang === 'tr' ? ' · Temizlik Açılır' : ' · Tilt-In') : ''} • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                                                              : item.productType === 'zip-blind'
+                                                                ? `${item.width}×${item.height} mm · ${item.zipFabricType === 'blackout' ? 'Blackout' : item.zipFabricType === 'transparent' ? (lang === 'tr' ? 'Şeffaf' : 'Clear') : 'Screen'} · ${item.zipBoxSize || '125'}mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                                                                : item.productType === 'glass-balcony'
+                                                                  ? `${item.width}×${item.height} mm · ${item.balconySystemType === 'sliding' ? (lang === 'tr' ? 'Sürme' : 'Sliding') : (lang === 'tr' ? 'Katlanır' : 'Folding')} · ${item.balconyPanelCount || Math.max(2, Math.ceil(item.width / 750))} ${lang === 'tr' ? 'Kanat' : 'Panels'} • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`
+                                                                  : `${lang === 'tr' ? 'G:' : 'W:'}${item.width} ${lang === 'tr' ? 'Aç:' : 'Proj:'}${item.depth || 0} ${lang === 'tr' ? 'Ön Y:' : 'Fr H:'}${item.frontHeight || item.height} ${lang === 'tr' ? 'Ark Y:' : 'Bk H:'}${item.backHeight || item.height} mm • ${item.quantity} ${lang === 'tr' ? 'Adet' : 'Qty'}`}
                                                     </p>
                                                     <p className="text-[10px] text-indigo-400 font-semibold truncate mt-0.5">{item.color}</p>
                                                 </div>
@@ -5772,9 +6107,12 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     } else if (prod.id === 'zip-blind') {
                                                         setShadingFormName(lang === 'tr' ? 'Antrasit Zip Perde' : 'Anthracite Zip Blind');
                                                         setShadingFormPrice(750);
+                                                        setShadingFormGeometryMode('rectangle');
                                                         setShadingFormDepth(0);
                                                         setShadingFormWidth(3000);
                                                         setShadingFormHeight(2500);
+                                                        setShadingFormFrontHeight(2500);
+                                                        setShadingFormBackHeight(2500);
                                                     } else if (prod.id === 'awning') {
                                                         setShadingFormName(lang === 'tr' ? 'Mafsallı Tente' : 'Folding Awning');
                                                         setShadingFormPrice(950);
@@ -5784,15 +6122,21 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     } else if (prod.id === 'guillotine') {
                                                         setShadingFormName(lang === 'tr' ? 'Giyotin Motorlu Cam' : 'Motorized Guillotine Glass');
                                                         setShadingFormPrice(1800);
+                                                        setShadingFormGeometryMode('rectangle');
                                                         setShadingFormDepth(0);
                                                         setShadingFormWidth(3000);
                                                         setShadingFormHeight(2400);
+                                                        setShadingFormFrontHeight(2400);
+                                                        setShadingFormBackHeight(2400);
                                                     } else if (prod.id === 'glass-balcony') {
                                                         setShadingFormName(lang === 'tr' ? 'Katlanır Cam Balkon' : 'Folding Glass Balcony');
                                                         setShadingFormPrice(1400);
+                                                        setShadingFormGeometryMode('rectangle');
                                                         setShadingFormDepth(0);
                                                         setShadingFormWidth(4000);
                                                         setShadingFormHeight(1800);
+                                                        setShadingFormFrontHeight(1800);
+                                                        setShadingFormBackHeight(1800);
                                                     }
                                                 }}
                                                 className={`w-full text-left p-3 rounded-2xl border transition-all flex flex-col gap-1 ${selectedShadingProduct === prod.id ? 'bg-indigo-600/10 border-indigo-500/50 ring-1 ring-indigo-500/30' : 'bg-slate-950/60 border-slate-850 hover:bg-slate-950 hover:border-slate-800'}`}
@@ -6084,10 +6428,14 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
 
                                 {/* SECTION 4.8: QUICK PRICE & QUOTE COMPILING */}
                                 {(() => {
+                                    const isSidebarGui = selectedShadingProduct === 'guillotine';
+                                    const isSidebarZip = selectedShadingProduct === 'zip-blind';
+                                    const isSidebarBal = selectedShadingProduct === 'glass-balcony';
+                                    const isSidebarVert = isSidebarGui || isSidebarZip || isSidebarBal;
                                     const sidebarPreview = computeShadingPreviewForProduct(selectedShadingProduct);
-                                    const isTrapValid = shadingFormGeometryMode !== 'trapezoid' || solveTrapezoidGeometry(activeTrapezoidSpec, selectedShadingProduct).isValid;
-                                    const isOvalValid = shadingFormGeometryMode !== 'oval' || solveOvalGeometry(activeOvalSpec, selectedShadingProduct).isValid;
-                                    const isRectValid = shadingFormGeometryMode !== 'rectangle' || (shadingFormWidth > 0 && shadingFormHeight > 0);
+                                    const isTrapValid = isSidebarVert || shadingFormGeometryMode !== 'trapezoid' || solveTrapezoidGeometry(activeTrapezoidSpec, selectedShadingProduct).isValid;
+                                    const isOvalValid = isSidebarVert || shadingFormGeometryMode !== 'oval' || solveOvalGeometry(activeOvalSpec, selectedShadingProduct).isValid;
+                                    const isRectValid = isSidebarVert || shadingFormGeometryMode === 'rectangle' ? (shadingFormWidth > 0 && shadingFormHeight > 0) : true;
                                     const canAddSidebar = isTrapValid && isOvalValid && isRectValid && shadingFormQty >= 1;
                                     return (
                                         <div className="space-y-3 bg-slate-950 border border-slate-850 rounded-2xl p-4 my-2">
@@ -6097,55 +6445,126 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                     {lang === 'tr' ? 'MANUEL ÖLÇÜ, ADET VE FİYATLANDIRMA' : 'MANUAL PRICING & QUOTATION'}
                                                 </span>
                                             </div>
-                                            <TrapezoidInputPanel
-                                                lang={lang}
-                                                productType={selectedShadingProduct}
-                                                geometryMode={shadingFormGeometryMode}
-                                                onChangeGeometryMode={setShadingFormGeometryMode}
-                                                inputMethod={shadingFormTrapMethod}
-                                                onChangeInputMethod={setShadingFormTrapMethod}
-                                                rearWidth={shadingFormRearWidth}
-                                                onChangeRearWidth={setShadingFormRearWidth}
-                                                frontWidth={shadingFormFrontWidth}
-                                                onChangeFrontWidth={setShadingFormFrontWidth}
-                                                leftDepth={shadingFormLeftDepth}
-                                                onChangeLeftDepth={setShadingFormLeftDepth}
-                                                rightDepth={shadingFormRightDepth}
-                                                onChangeRightDepth={setShadingFormRightDepth}
-                                                diagonalAC={shadingFormDiagonalAC}
-                                                onChangeDiagonalAC={setShadingFormDiagonalAC}
-                                                frontShiftMm={shadingFormFrontShiftMm}
-                                                onChangeFrontShiftMm={setShadingFormFrontShiftMm}
-                                                bayCount={shadingFormBayCount}
-                                                onChangeBayCount={setShadingFormBayCount}
-                                                ovalMode={shadingFormOvalMode}
-                                                onChangeOvalMode={setShadingFormOvalMode}
-                                                ovalWingSide={shadingFormOvalWingSide}
-                                                onChangeOvalWingSide={setShadingFormOvalWingSide}
-                                                ovalMainWidthMm={shadingFormOvalMainWidth}
-                                                onChangeOvalMainWidthMm={setShadingFormOvalMainWidth}
-                                                ovalDepthMm={shadingFormOvalDepth}
-                                                onChangeOvalDepthMm={setShadingFormOvalDepth}
-                                                ovalMainBayCount={shadingFormOvalMainBays}
-                                                onChangeOvalMainBayCount={setShadingFormOvalMainBays}
-                                                ovalProjectionMm={shadingFormOvalProjection}
-                                                onChangeOvalProjectionMm={setShadingFormOvalProjection}
-                                                ovalSliceCount={shadingFormOvalSlices}
-                                                onChangeOvalSliceCount={setShadingFormOvalSlices}
-                                                frontHeight={shadingFormFrontHeight}
-                                                backHeight={shadingFormBackHeight}
-                                                currencySymbol={currencySymbol}
-                                                computedBomCost={sidebarPreview.totalCost}
-                                                computedSuggestedPrice={sidebarPreview.finalPrice}
-                                                onApplyBomPrice={() => {
-                                                    setShadingFormPrice(sidebarPreview.finalPrice);
-                                                    showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Price updated from BOM cost.', 'info');
-                                                }}
-                                                compact
-                                                theme={theme}
-                                            />
+                                            {isSidebarGui ? (
+                                                <GuillotineOptionsPanel
+                                                    lang={lang}
+                                                    widthMm={shadingFormWidth}
+                                                    heightMm={shadingFormHeight}
+                                                    panelCount={shadingFormGuiPanels}
+                                                    onChangePanelCount={setShadingFormGuiPanels}
+                                                    cleaningTilt={shadingFormGuiCleaningTilt}
+                                                    onChangeCleaningTilt={setShadingFormGuiCleaningTilt}
+                                                    glassType={shadingFormGuiGlassType}
+                                                    onChangeGlassType={setShadingFormGuiGlassType}
+                                                    stackDirection={shadingFormGuiStackDir}
+                                                    onChangeStackDirection={setShadingFormGuiStackDir}
+                                                    currencySymbol={currencySymbol}
+                                                    computedBomCost={sidebarPreview.totalCost}
+                                                    computedSuggestedPrice={sidebarPreview.finalPrice}
+                                                    onApplyBomPrice={() => {
+                                                        setShadingFormPrice(sidebarPreview.finalPrice);
+                                                        showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Price updated from BOM cost.', 'info');
+                                                    }}
+                                                    compact
+                                                    theme={theme}
+                                                />
+                                            ) : isSidebarZip ? (
+                                                <ZipBlindOptionsPanel
+                                                    lang={lang}
+                                                    widthMm={shadingFormWidth}
+                                                    heightMm={shadingFormHeight}
+                                                    fabricType={shadingFormZipFabric}
+                                                    onChangeFabricType={setShadingFormZipFabric}
+                                                    boxSize={shadingFormZipBoxSize}
+                                                    onChangeBoxSize={setShadingFormZipBoxSize}
+                                                    mountType={shadingFormZipMount}
+                                                    onChangeMountType={setShadingFormZipMount}
+                                                    controlType={shadingFormZipControl}
+                                                    onChangeControlType={setShadingFormZipControl}
+                                                    currencySymbol={currencySymbol}
+                                                    computedBomCost={sidebarPreview.totalCost}
+                                                    computedSuggestedPrice={sidebarPreview.finalPrice}
+                                                    onApplyBomPrice={() => {
+                                                        setShadingFormPrice(sidebarPreview.finalPrice);
+                                                        showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Price updated from BOM cost.', 'info');
+                                                    }}
+                                                    compact
+                                                    theme={theme}
+                                                />
+                                            ) : isSidebarBal ? (
+                                                <GlassBalconyOptionsPanel
+                                                    lang={lang}
+                                                    widthMm={shadingFormWidth}
+                                                    heightMm={shadingFormHeight}
+                                                    systemType={shadingFormBalSystem}
+                                                    onChangeSystemType={setShadingFormBalSystem}
+                                                    panelCount={shadingFormBalPanels}
+                                                    onChangePanelCount={setShadingFormBalPanels}
+                                                    glassType={shadingFormBalGlass}
+                                                    onChangeGlassType={setShadingFormBalGlass}
+                                                    openingSide={shadingFormBalOpenSide}
+                                                    onChangeOpeningSide={setShadingFormBalOpenSide}
+                                                    currencySymbol={currencySymbol}
+                                                    computedBomCost={sidebarPreview.totalCost}
+                                                    computedSuggestedPrice={sidebarPreview.finalPrice}
+                                                    onApplyBomPrice={() => {
+                                                        setShadingFormPrice(sidebarPreview.finalPrice);
+                                                        showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Price updated from BOM cost.', 'info');
+                                                    }}
+                                                    compact
+                                                    theme={theme}
+                                                />
+                                            ) : (
+                                                <TrapezoidInputPanel
+                                                    lang={lang}
+                                                    productType={selectedShadingProduct}
+                                                    geometryMode={shadingFormGeometryMode}
+                                                    onChangeGeometryMode={setShadingFormGeometryMode}
+                                                    inputMethod={shadingFormTrapMethod}
+                                                    onChangeInputMethod={setShadingFormTrapMethod}
+                                                    rearWidth={shadingFormRearWidth}
+                                                    onChangeRearWidth={setShadingFormRearWidth}
+                                                    frontWidth={shadingFormFrontWidth}
+                                                    onChangeFrontWidth={setShadingFormFrontWidth}
+                                                    leftDepth={shadingFormLeftDepth}
+                                                    onChangeLeftDepth={setShadingFormLeftDepth}
+                                                    rightDepth={shadingFormRightDepth}
+                                                    onChangeRightDepth={setShadingFormRightDepth}
+                                                    diagonalAC={shadingFormDiagonalAC}
+                                                    onChangeDiagonalAC={setShadingFormDiagonalAC}
+                                                    frontShiftMm={shadingFormFrontShiftMm}
+                                                    onChangeFrontShiftMm={setShadingFormFrontShiftMm}
+                                                    bayCount={shadingFormBayCount}
+                                                    onChangeBayCount={setShadingFormBayCount}
+                                                    ovalMode={shadingFormOvalMode}
+                                                    onChangeOvalMode={setShadingFormOvalMode}
+                                                    ovalWingSide={shadingFormOvalWingSide}
+                                                    onChangeOvalWingSide={setShadingFormOvalWingSide}
+                                                    ovalMainWidthMm={shadingFormOvalMainWidth}
+                                                    onChangeOvalMainWidthMm={setShadingFormOvalMainWidth}
+                                                    ovalDepthMm={shadingFormOvalDepth}
+                                                    onChangeOvalDepthMm={setShadingFormOvalDepth}
+                                                    ovalMainBayCount={shadingFormOvalMainBays}
+                                                    onChangeOvalMainBayCount={setShadingFormOvalMainBays}
+                                                    ovalProjectionMm={shadingFormOvalProjection}
+                                                    onChangeOvalProjectionMm={setShadingFormOvalProjection}
+                                                    ovalSliceCount={shadingFormOvalSlices}
+                                                    onChangeOvalSliceCount={setShadingFormOvalSlices}
+                                                    frontHeight={shadingFormFrontHeight}
+                                                    backHeight={shadingFormBackHeight}
+                                                    currencySymbol={currencySymbol}
+                                                    computedBomCost={sidebarPreview.totalCost}
+                                                    computedSuggestedPrice={sidebarPreview.finalPrice}
+                                                    onApplyBomPrice={() => {
+                                                        setShadingFormPrice(sidebarPreview.finalPrice);
+                                                        showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Price updated from BOM cost.', 'info');
+                                                    }}
+                                                    compact
+                                                    theme={theme}
+                                                />
+                                            )}
                                             <div className="grid grid-cols-2 gap-2 text-xs">
-                                                {shadingFormGeometryMode === 'rectangle' && (
+                                                {(isSidebarVert || shadingFormGeometryMode === 'rectangle') && (
                                                     <>
                                                         <div className="space-y-1">
                                                             <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Genişlik (mm)' : 'Width (mm)'}</label>
@@ -6158,7 +6577,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                             />
                                                         </div>
                                                         <div className="space-y-1">
-                                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Genel Yükseklik (mm)' : 'General Height (mm)'}</label>
+                                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{isSidebarVert ? (lang === 'tr' ? 'Yükseklik (mm)' : 'Height (mm)') : (lang === 'tr' ? 'Genel Yükseklik (mm)' : 'General Height (mm)')}</label>
                                                             <input 
                                                                 type="number" 
                                                                 min={300}
@@ -6174,40 +6593,43 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         </div>
                                                     </>
                                                 )}
-                                                <div className="space-y-1">
-                                                    <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Ön Yükseklik (mm)' : 'Front Height (mm)'}</label>
-                                                    <input 
-                                                        type="number" 
-                                                        min={300}
-                                                        value={shadingFormFrontHeight} 
-                                                        onChange={(e) => setShadingFormFrontHeight(parseInt(e.target.value) || 0)} 
-                                                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                                    />
-                                                </div>
-                                                <div className="space-y-1">
-                                                    <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Arka Yükseklik (mm)' : 'Back Height (mm)'}</label>
-                                                    <input 
-                                                        type="number" 
-                                                        min={300}
-                                                        value={shadingFormBackHeight} 
-                                                        onChange={(e) => setShadingFormBackHeight(parseInt(e.target.value) || 0)} 
-                                                        className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                                    />
-                                                </div>
-                                                {shadingFormGeometryMode === 'rectangle' && (
-                                                    <div className="space-y-1">
-                                                        <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Açılım (mm)' : 'Projection (mm)'}</label>
-                                                        <input 
-                                                            type="number" 
-                                                            min={0}
-                                                            value={shadingFormDepth} 
-                                                            onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)} 
-                                                            className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
-                                                            disabled={selectedShadingProduct === 'zip-blind' || selectedShadingProduct === 'glass-balcony' || selectedShadingProduct === 'guillotine'}
-                                                        />
-                                                    </div>
+                                                {!isSidebarVert && (
+                                                    <>
+                                                        <div className="space-y-1">
+                                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Ön Yükseklik (mm)' : 'Front Height (mm)'}</label>
+                                                            <input 
+                                                                type="number" 
+                                                                min={300}
+                                                                value={shadingFormFrontHeight} 
+                                                                onChange={(e) => setShadingFormFrontHeight(parseInt(e.target.value) || 0)} 
+                                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                            />
+                                                        </div>
+                                                        <div className="space-y-1">
+                                                            <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Arka Yükseklik (mm)' : 'Back Height (mm)'}</label>
+                                                            <input 
+                                                                type="number" 
+                                                                min={300}
+                                                                value={shadingFormBackHeight} 
+                                                                onChange={(e) => setShadingFormBackHeight(parseInt(e.target.value) || 0)} 
+                                                                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                            />
+                                                        </div>
+                                                        {shadingFormGeometryMode === 'rectangle' && (
+                                                            <div className="space-y-1">
+                                                                <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Açılım (mm)' : 'Projection (mm)'}</label>
+                                                                <input 
+                                                                    type="number" 
+                                                                    min={0}
+                                                                    value={shadingFormDepth} 
+                                                                    onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)} 
+                                                                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono"
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </>
                                                 )}
-                                                <div className="space-y-1">
+                                                <div className={`space-y-1 ${isSidebarVert ? 'col-span-2' : ''}`}>
                                                     <label className="text-[9px] text-slate-500 uppercase font-bold">{lang === 'tr' ? 'Adet' : 'Qty'}</label>
                                                     <input 
                                                         type="number" 
@@ -6235,10 +6657,10 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 type="button"
                                                 disabled={!canAddSidebar}
                                                 onClick={() => {
-                                                    const trapSol = shadingFormGeometryMode === 'trapezoid'
+                                                    const trapSol = !isSidebarVert && shadingFormGeometryMode === 'trapezoid'
                                                       ? solveTrapezoidGeometry(activeTrapezoidSpec, selectedShadingProduct)
                                                       : null;
-                                                    const ovalSol = shadingFormGeometryMode === 'oval'
+                                                    const ovalSol = !isSidebarVert && shadingFormGeometryMode === 'oval'
                                                       ? solveOvalGeometry(activeOvalSpec, selectedShadingProduct)
                                                       : null;
                                                     const activeTitle = selectedShadingProduct === 'bioclimatic-pergola' ? (lang === 'tr' ? 'Bioklimatik Pergole' : 'Bioclimatic Pergola') :
@@ -6255,12 +6677,30 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         name: `${activeTitle} - ${selectedShadingColor}`,
                                                         width: trapSol && trapSol.isValid ? trapSol.edgesMm.rearAB : ovalSol && ovalSol.isValid ? ovalSol.totalWidthMm : shadingFormWidth,
                                                         height: shadingFormHeight,
-                                                        depth: trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : ovalSol && ovalSol.isValid ? ovalSol.depthMm : shadingFormDepth,
-                                                        frontHeight: shadingFormFrontHeight,
-                                                        backHeight: shadingFormBackHeight,
-                                                        geometryMode: shadingFormGeometryMode,
-                                                        trapezoidSpec: shadingFormGeometryMode === 'trapezoid' ? { ...activeTrapezoidSpec } : undefined,
-                                                        ovalSpec: shadingFormGeometryMode === 'oval' ? { ...activeOvalSpec } : undefined,
+                                                        depth: isSidebarVert ? 0 : trapSol && trapSol.isValid ? Math.max(trapSol.edgesMm.leftDA, trapSol.edgesMm.rightBC) : ovalSol && ovalSol.isValid ? ovalSol.depthMm : shadingFormDepth,
+                                                        frontHeight: isSidebarVert ? shadingFormHeight : shadingFormFrontHeight,
+                                                        backHeight: isSidebarVert ? shadingFormHeight : shadingFormBackHeight,
+                                                        geometryMode: isSidebarVert ? 'rectangle' : shadingFormGeometryMode,
+                                                        trapezoidSpec: !isSidebarVert && shadingFormGeometryMode === 'trapezoid' ? { ...activeTrapezoidSpec } : undefined,
+                                                        ovalSpec: !isSidebarVert && shadingFormGeometryMode === 'oval' ? { ...activeOvalSpec } : undefined,
+                                                        ...(isSidebarGui ? {
+                                                            guillotinePanelCount: shadingFormGuiPanels,
+                                                            guillotineCleaningTilt: shadingFormGuiCleaningTilt,
+                                                            guillotineGlassType: shadingFormGuiGlassType,
+                                                            guillotineStackDirection: shadingFormGuiStackDir,
+                                                        } : {}),
+                                                        ...(isSidebarZip ? {
+                                                            zipFabricType: shadingFormZipFabric,
+                                                            zipBoxSize: shadingFormZipBoxSize,
+                                                            zipMountType: shadingFormZipMount,
+                                                            zipControlType: shadingFormZipControl,
+                                                        } : {}),
+                                                        ...(isSidebarBal ? {
+                                                            balconySystemType: shadingFormBalSystem,
+                                                            balconyPanelCount: shadingFormBalPanels,
+                                                            balconyGlassType: shadingFormBalGlass,
+                                                            balconyOpeningSide: shadingFormBalOpenSide,
+                                                        } : {}),
                                                         quantity: Math.max(1, shadingFormQty),
                                                         unitPrice: shadingFormPrice,
                                                         color: selectedShadingColor,
@@ -8486,6 +8926,12 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                          return;
                        }
                        setShadingFormProduct(type);
+                       if (isVerticalShadingType(type)) {
+                         setShadingFormGeometryMode('rectangle');
+                         setShadingFormDepth(0);
+                         setShadingFormFrontHeight(shadingFormHeight);
+                         setShadingFormBackHeight(shadingFormHeight);
+                       }
                        // Set corresponding default human-readable names and images
                        const found = productTypes.find(t => t.id === type);
                        if (found) {
@@ -8522,10 +8968,85 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   />
                 </div>
 
-                {/* Geometry Mode & Trapezoid Field Measurements */}
+                {/* Geometry Mode / Vertical System Options */}
                 <div className="md:col-span-2">
                   {(() => {
                     const modalPreview = computeShadingPreviewForProduct(shadingFormProduct);
+                    if (shadingFormProduct === 'guillotine') {
+                      return (
+                        <GuillotineOptionsPanel
+                          lang={lang}
+                          widthMm={shadingFormWidth}
+                          heightMm={shadingFormHeight}
+                          panelCount={shadingFormGuiPanels}
+                          onChangePanelCount={setShadingFormGuiPanels}
+                          cleaningTilt={shadingFormGuiCleaningTilt}
+                          onChangeCleaningTilt={setShadingFormGuiCleaningTilt}
+                          glassType={shadingFormGuiGlassType}
+                          onChangeGlassType={setShadingFormGuiGlassType}
+                          stackDirection={shadingFormGuiStackDir}
+                          onChangeStackDirection={setShadingFormGuiStackDir}
+                          currencySymbol={currencySymbol}
+                          computedBomCost={modalPreview.totalCost}
+                          computedSuggestedPrice={modalPreview.finalPrice}
+                          onApplyBomPrice={() => {
+                            setShadingFormPrice(modalPreview.finalPrice);
+                            showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                          }}
+                          theme={theme}
+                        />
+                      );
+                    }
+                    if (shadingFormProduct === 'zip-blind') {
+                      return (
+                        <ZipBlindOptionsPanel
+                          lang={lang}
+                          widthMm={shadingFormWidth}
+                          heightMm={shadingFormHeight}
+                          fabricType={shadingFormZipFabric}
+                          onChangeFabricType={setShadingFormZipFabric}
+                          boxSize={shadingFormZipBoxSize}
+                          onChangeBoxSize={setShadingFormZipBoxSize}
+                          mountType={shadingFormZipMount}
+                          onChangeMountType={setShadingFormZipMount}
+                          controlType={shadingFormZipControl}
+                          onChangeControlType={setShadingFormZipControl}
+                          currencySymbol={currencySymbol}
+                          computedBomCost={modalPreview.totalCost}
+                          computedSuggestedPrice={modalPreview.finalPrice}
+                          onApplyBomPrice={() => {
+                            setShadingFormPrice(modalPreview.finalPrice);
+                            showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                          }}
+                          theme={theme}
+                        />
+                      );
+                    }
+                    if (shadingFormProduct === 'glass-balcony') {
+                      return (
+                        <GlassBalconyOptionsPanel
+                          lang={lang}
+                          widthMm={shadingFormWidth}
+                          heightMm={shadingFormHeight}
+                          systemType={shadingFormBalSystem}
+                          onChangeSystemType={setShadingFormBalSystem}
+                          panelCount={shadingFormBalPanels}
+                          onChangePanelCount={setShadingFormBalPanels}
+                          glassType={shadingFormBalGlass}
+                          onChangeGlassType={setShadingFormBalGlass}
+                          openingSide={shadingFormBalOpenSide}
+                          onChangeOpeningSide={setShadingFormBalOpenSide}
+                          currencySymbol={currencySymbol}
+                          computedBomCost={modalPreview.totalCost}
+                          computedSuggestedPrice={modalPreview.finalPrice}
+                          onApplyBomPrice={() => {
+                            setShadingFormPrice(modalPreview.finalPrice);
+                            showToast(lang === 'tr' ? 'BOM maliyetinden teklif fiyatı güncellendi.' : 'Unit price updated from BOM cost.', 'info');
+                          }}
+                          theme={theme}
+                        />
+                      );
+                    }
                     return (
                       <TrapezoidInputPanel
                         lang={lang}
@@ -8577,7 +9098,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   })()}
                 </div>
 
-                {shadingFormGeometryMode === 'rectangle' && (
+                {(isVerticalShadingType(shadingFormProduct) || shadingFormGeometryMode === 'rectangle') && (
                   <>
                     {/* Width (mm) */}
                     <div className="space-y-1.5">
@@ -8596,7 +9117,9 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                     {/* Height (Y Boyu - mm) */}
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                        {lang === 'tr' ? 'Genel Yükseklik (Y Boyu - mm)' : 'General Height (Y - mm)'}
+                        {isVerticalShadingType(shadingFormProduct)
+                          ? (lang === 'tr' ? 'Yükseklik (mm)' : 'Height (mm)')
+                          : (lang === 'tr' ? 'Genel Yükseklik (Y Boyu - mm)' : 'General Height (Y - mm)')}
                       </label>
                       <input
                         type="number"
@@ -8614,48 +9137,51 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                   </>
                 )}
 
-                {/* Front Height (mm) */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                    {lang === 'tr' ? 'Ön Yükseklik (mm)' : 'Front Height (mm)'}
-                  </label>
-                  <input
-                    type="number"
-                    min={300}
-                    value={shadingFormFrontHeight}
-                    onChange={(e) => setShadingFormFrontHeight(parseInt(e.target.value) || 0)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
-                  />
-                </div>
+                {!isVerticalShadingType(shadingFormProduct) && (
+                  <>
+                    {/* Front Height (mm) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                        {lang === 'tr' ? 'Ön Yükseklik (mm)' : 'Front Height (mm)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={300}
+                        value={shadingFormFrontHeight}
+                        onChange={(e) => setShadingFormFrontHeight(parseInt(e.target.value) || 0)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
+                      />
+                    </div>
 
-                {/* Back Height (mm) */}
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                    {lang === 'tr' ? 'Arka Yükseklik (mm)' : 'Back Height (mm)'}
-                  </label>
-                  <input
-                    type="number"
-                    min={300}
-                    value={shadingFormBackHeight}
-                    onChange={(e) => setShadingFormBackHeight(parseInt(e.target.value) || 0)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
-                  />
-                </div>
+                    {/* Back Height (mm) */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                        {lang === 'tr' ? 'Arka Yükseklik (mm)' : 'Back Height (mm)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={300}
+                        value={shadingFormBackHeight}
+                        onChange={(e) => setShadingFormBackHeight(parseInt(e.target.value) || 0)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
+                      />
+                    </div>
 
-                {shadingFormGeometryMode === 'rectangle' && (
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
-                      {lang === 'tr' ? 'Açılım / Derinlik (Z - mm)' : 'Projection / Depth (Z - mm)'}
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={shadingFormDepth}
-                      onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)}
-                      disabled={shadingFormProduct === 'zip-blind' || shadingFormProduct === 'glass-balcony' || shadingFormProduct === 'guillotine'}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed font-mono"
-                    />
-                  </div>
+                    {shadingFormGeometryMode === 'rectangle' && (
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                          {lang === 'tr' ? 'Açılım / Derinlik (Z - mm)' : 'Projection / Depth (Z - mm)'}
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={shadingFormDepth}
+                          onChange={(e) => setShadingFormDepth(parseInt(e.target.value) || 0)}
+                          className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-indigo-500 transition-colors font-mono"
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {/* Profile Color RAL */}
