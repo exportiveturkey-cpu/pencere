@@ -33,9 +33,9 @@ export const getUnitSashLaborCounts = (unit: Unit, system?: ProfileSystem): Unit
 
   traverse(unit.rootNode);
 
-  // If system is a sliding type (or 50LS / 51LS) and slidingCount is 0 but unit has openable/sash nodes, treat sashes as sliding leafs
+  // If system is a sliding type (or 51LS) and slidingCount is 0 but unit has openable/sash nodes, treat sashes as sliding leafs
   const sysName = ((system?.name || unit.system || '')).toLowerCase();
-  const isSlidingSys = (system?.type === 'sliding') || sysName.includes('50ls') || sysName.includes('51ls') || sysName.includes('sürme') || sysName.includes('sliding');
+  const isSlidingSys = (system?.type === 'sliding') || sysName.includes('51ls') || sysName.includes('sürme') || sysName.includes('sliding');
   if (isSlidingSys && slidingCount === 0 && totalSashCount > 0) {
     slidingCount = totalSashCount;
   }

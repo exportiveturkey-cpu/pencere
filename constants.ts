@@ -49,21 +49,6 @@ export const PROFILE_SYSTEMS: ProfileSystem[] = [
     profileWeights: { frame: 1.550, sash: 1.850, mullion: 1.650, glazingBead: 0.290 }
   },
   { 
-    id: 'kurt-50ls', 
-    name: 'Kurtoğlu 50LS (Thermal Lift & Slide / HBSB)', 
-    type: 'sliding',
-    materialType: 'aluminum',
-    uValue: 2.1, frameWidth: 50, frameDepth: 120, sashDepth: 50, thermalBreakWidth: 20, wallThickness: 1.8,
-    pricePerMeter: 130, profileLength: 6.0,
-    laborPricePerKg: 45,
-    laborPricePerKgUsd: 1.35,
-    hbsbLaborPrice: 750,
-    hbsbLaborPriceUsd: 22.5,
-    correctionConfig: { sashOverlap: 30, glassClearance: 5, mullionCorrection: 0, frameCornerWelding: 0 },
-    profileCodes: { frame: '50LS-101', sash: '50LS-201', mullion: '50LS-301', glazingBead: '50LS-401' },
-    profileWeights: { frame: 2.450, sash: 1.850, mullion: 2.050, glazingBead: 0.280 }
-  },
-  { 
     id: 'kurt-51ls', 
     name: 'Kurtoğlu 51LS (Thermal Sliding)', 
     type: 'sliding',
@@ -191,7 +176,7 @@ export const BRAND_TENANTS: Record<BrandTenantId, BrandTenant> = {
     systemPrefixes: ['kurt-'],
     domainHint: 'kurtoglu.alumetric.net',
     dealerTitle: 'Kurtoğlu Alüminyum Bayi Portalı',
-    description: '58T, KTR 64T, 70T-TH, 50LS ve 51LS serilerine özel optimize katalog.'
+    description: '58T, KTR 64T, 70T-TH ve 51LS serilerine özel optimize katalog.'
   },
   asas: {
     id: 'asas',

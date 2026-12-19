@@ -2521,8 +2521,8 @@ const Settings: React.FC<SettingsProps> = ({
                     </div>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
                       {lang === 'tr' 
-                        ? 'Alüminyum HBSB sürme aksesuar montaj bedeli (50LS vb.). Pozdaki sürme kanat adedine göre hesaplanır.' 
-                        : 'Lift-and-slide (HBSB) mechanism labor (e.g. 50LS), charged per sliding sash leaf.'}
+                        ? 'Alüminyum HBSB sürme aksesuar montaj bedeli (51LS vb.). Pozdaki sürme kanat adedine göre hesaplanır.' 
+                        : 'Lift-and-slide (HBSB) mechanism labor (e.g. 51LS), charged per sliding sash leaf.'}
                     </p>
                   </div>
                 </div>
