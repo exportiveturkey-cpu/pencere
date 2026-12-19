@@ -15,6 +15,7 @@ import { TrapezoidInputPanel } from './TrapezoidInputPanel';
 import { GuillotineOptionsPanel } from './GuillotineOptionsPanel';
 import { ZipBlindOptionsPanel } from './ZipBlindOptionsPanel';
 import { GlassBalconyOptionsPanel } from './GlassBalconyOptionsPanel';
+import { VerticalElevationSVG } from './VerticalElevationSVG';
 import { GLASS_TYPES, COLOR_GROUPS, PROFILE_SYSTEMS } from '../constants';
 import { analyzeDrawing, generateSalesPitch, analyzeShadingImage, ShadingAnalysisResult } from '../services/geminiService';
 import { generateCNCCSV } from '../services/cncService';
@@ -3759,6 +3760,13 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                               theme={theme}
                                                               compact
                                                             />
+                                                        ) : isVerticalShadingType(item.productType) ? (
+                                                            <VerticalElevationSVG
+                                                              item={item}
+                                                              lang={lang}
+                                                              theme={theme}
+                                                              compact
+                                                            />
                                                         ) : item.imageUrl ? (
                                                             <img src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" referrerPolicy="no-referrer" />
                                                         ) : (
@@ -4477,6 +4485,13 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                          compact={false}
                                                                          hideSummaryBar
                                                                      />
+                                                                 ) : isVerticalShadingType(item.productType) ? (
+                                                                     <VerticalElevationSVG
+                                                                         item={item}
+                                                                         lang={lang}
+                                                                         theme="light"
+                                                                         compact={false}
+                                                                     />
                                                                  ) : item.imageUrl ? (
                                                                      <img src={item.imageUrl} alt={item.name} className="max-w-full max-h-full object-contain" referrerPolicy="no-referrer" />
                                                                  ) : (
@@ -4523,7 +4538,19 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                         ? (lang === 'tr'
                                                                             ? `OVAL PLAN · R${ovalSol.radiusXMm} · ${ovalSol.slices.length} DİLİM · YAY ${ovalSol.arcLengthM.toFixed(2)}m`
                                                                             : `OVAL PLAN · R${ovalSol.radiusXMm} · ${ovalSol.slices.length} SLICES · ARC ${ovalSol.arcLengthM.toFixed(2)}m`)
-                                                                        : (lang === 'tr' ? 'PLAN KESİTİ' : 'PLAN SECTION')}
+                                                                        : item.productType === 'guillotine'
+                                                                          ? (lang === 'tr'
+                                                                              ? `GİYOTİN · ${item.guillotinePanelCount || 3} KANAT · ${item.guillotineCleaningTilt ? 'TEMİZLİK AÇILIR' : 'ALT SABİT'} · ${item.guillotineGlassType === 'single' ? '8MM TEK' : 'ISICAM'}`
+                                                                              : `GUILLOTINE · ${item.guillotinePanelCount || 3} PANELS · ${item.guillotineCleaningTilt ? 'TILT-IN' : 'FIXED'} · ${item.guillotineGlassType === 'single' ? '8MM SINGLE' : 'INSULATED'}`)
+                                                                          : item.productType === 'zip-blind'
+                                                                            ? (lang === 'tr'
+                                                                                ? `ZIP PERDE · KASET ${item.zipBoxSize || '125'}MM · ${item.zipFabricType === 'blackout' ? 'BLACKOUT' : item.zipFabricType === 'transparent' ? 'ŞEFFAF MİKA' : 'SCREEN %5'}`
+                                                                                : `ZIP BLIND · BOX ${item.zipBoxSize || '125'}MM · ${item.zipFabricType === 'blackout' ? 'BLACKOUT' : item.zipFabricType === 'transparent' ? 'CLEAR PVC' : 'SCREEN 5%'}`)
+                                                                            : item.productType === 'glass-balcony'
+                                                                              ? (lang === 'tr'
+                                                                                  ? `CAM BALKON · ${item.balconyPanelCount || Math.max(2, Math.ceil(item.width / 750))} KANAT · ${item.balconySystemType === 'sliding' ? 'SÜRME' : 'KATLANIR'} · ${item.balconyOpeningSide === 'center' ? 'ÇİFT YÖN' : item.balconyOpeningSide === 'right' ? 'SAĞA' : 'SOLA'}`
+                                                                                  : `GLASS BALCONY · ${item.balconyPanelCount || Math.max(2, Math.ceil(item.width / 750))} PANELS · ${item.balconySystemType === 'sliding' ? 'SLIDING' : 'FOLDING'} · ${item.balconyOpeningSide === 'center' ? 'BOTH WAYS' : item.balconyOpeningSide === 'right' ? 'RIGHT' : 'LEFT'}`)
+                                                                              : (lang === 'tr' ? 'PLAN KESİTİ' : 'PLAN SECTION')}
                                                                 </div>
                                                             )}
                                                         </div>
