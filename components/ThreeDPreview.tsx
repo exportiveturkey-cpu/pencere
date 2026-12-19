@@ -147,10 +147,31 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
     scene.add(backLight);
 
     const aluHex = getProfileHexColor(unit.color, unit.specificColor);
-    const aluminumMaterial = new THREE.MeshStandardMaterial({
+    const isPvc = system.materialType === 'pvc';
+    const isSlidingSystem = system.type === 'sliding';
+
+    const profileMaterial = new THREE.MeshStandardMaterial({
       color: aluHex,
-      metalness: 0.85,
-      roughness: 0.22,
+      metalness: isPvc ? 0.04 : 0.82,
+      roughness: isPvc ? 0.34 : 0.23,
+    });
+
+    const thermalBreakMaterial = new THREE.MeshStandardMaterial({
+      color: 0x0f172a, // Dark matte polyamide PA66 GF25 thermal break bar
+      metalness: 0.05,
+      roughness: 0.82,
+    });
+
+    const gasketMaterial = new THREE.MeshStandardMaterial({
+      color: 0x111827, // Matte EPDM gasket trim
+      metalness: 0.02,
+      roughness: 0.88,
+    });
+
+    const railMaterial = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0, // Satin stainless/anodized sliding track rail
+      metalness: 0.92,
+      roughness: 0.16,
     });
 
     const thresholdMaterial = new THREE.MeshStandardMaterial({
@@ -161,16 +182,16 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
     });
 
     const glassMaterial = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8, 
+      color: 0x38bdf8,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.36,
       metalness: 0.25,
       roughness: 0.05,
-      side: THREE.DoubleSide
+      side: THREE.DoubleSide,
     });
 
     // Technical Dashed Lines for Opening direction
-    const symbolMaterial = new THREE.LineDashedMaterial({ 
+    const symbolMaterial = new THREE.LineDashedMaterial({
       color: 0x0f172a,
       dashSize: 30,
       gapSize: 20,
@@ -180,8 +201,33 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
     const hardwareMaterial = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
       metalness: 0.95,
-      roughness: 0.1,
+      roughness: 0.12,
     });
+
+    // Real system & selected profile code derived dimensions
+    const frameCodeStr = `${unit.selectedFrameProfile || system.profileCodes?.frame || ''}`.toLowerCase();
+    const isNarrowFrame = frameCodeStr.includes('141') || frameCodeStr.includes('dar') || frameCodeStr.includes('narrow');
+    const isFlushFrame = frameCodeStr.includes('103') || frameCodeStr.includes('hemyüz') || frameCodeStr.includes('hemyuz') || frameCodeStr.includes('flush');
+    const hasFlange = !isSlidingSystem && (
+      frameCodeStr.includes('112') ||
+      frameCodeStr.includes('122') ||
+      frameCodeStr.includes('132') ||
+      frameCodeStr.includes('133') ||
+      frameCodeStr.includes('142') ||
+      frameCodeStr.includes('pervaz') ||
+      frameCodeStr.includes('flan')
+    );
+
+    const frameW = Math.max(38, Math.round((system.frameWidth || 64) * (isNarrowFrame ? 0.85 : 1)));
+    const frameDepth = Math.max(40, system.frameDepth || 65);
+    const sashDepth = Math.max(32, system.sashDepth || (isSlidingSystem ? 45 : frameDepth + 10));
+    const thermalBreakW = !isPvc && system.thermalBreakWidth && system.thermalBreakWidth > 0
+      ? Math.min(system.thermalBreakWidth, Math.round(frameDepth * 0.45))
+      : 0;
+    const realGlassThickness = Math.max(6, Math.min(isSlidingSystem ? 28 : 42, unit.glassThickness || 24));
+    const sashFaceW = isSlidingSystem
+      ? Math.max(46, Math.min(72, Math.round(frameW * 0.96)))
+      : Math.max(54, Math.min(82, Math.round(frameW * 0.95)));
 
     const group = new THREE.Group();
     groupRef.current = group;
@@ -192,26 +238,124 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
     const centerX = unit.width / 2;
     const centerY = unit.height / 2;
 
-    const createProfile = (w: number, h: number, d: number, x: number, y: number, z: number, isSash = false, isThresholdProfile = false) => {
+    const createProfile = (
+      w: number,
+      h: number,
+      d: number,
+      x: number,
+      y: number,
+      z: number,
+      opts?: {
+        isSash?: boolean;
+        isThreshold?: boolean;
+        orientation?: 'horizontal' | 'vertical';
+        addFlange?: boolean;
+        flangeSide?: 'top' | 'bottom' | 'left' | 'right';
+      }
+    ) => {
       const pGroup = new THREE.Group();
-      
-      const currentMat = isThresholdProfile ? thresholdMaterial : aluminumMaterial;
-      const bodyGeo = new THREE.BoxGeometry(w, h, d);
-      const body = new THREE.Mesh(bodyGeo, currentMat);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      pGroup.add(body);
+      const isSash = opts?.isSash ?? false;
+      const isThresholdProfile = opts?.isThreshold ?? false;
+      const currentMat = isThresholdProfile ? thresholdMaterial : profileMaterial;
 
-      const stepD = d * 0.4;
-      const stepW = isSash ? Math.max(1, w - 10) : Math.max(1, w - 20); 
-      const stepH = isSash ? Math.max(1, h - 10) : Math.max(1, h - 20);
-      const stepGeo = new THREE.BoxGeometry(stepW, stepH, stepD);
-      const step = new THREE.Mesh(stepGeo, currentMat);
-      step.position.z = d/2 + stepD/2 - 2; 
-      pGroup.add(step);
+      const localThermal = !isThresholdProfile && thermalBreakW > 0
+        ? Math.min(thermalBreakW, Math.round(d * 0.46))
+        : 0;
+
+      if (localThermal > 0) {
+        // 3-layer thermal-break sandwich: Inner Alu | Polyamide PA66 Strip | Outer Alu
+        const shellD = Math.max(6, (d - localThermal) / 2);
+
+        const backShell = new THREE.Mesh(new THREE.BoxGeometry(w, h, shellD), currentMat);
+        backShell.position.z = -localThermal / 2 - shellD / 2;
+        backShell.castShadow = true;
+        backShell.receiveShadow = true;
+        pGroup.add(backShell);
+
+        // Slightly inset polyamide core so dark thermal strip reads clearly on edges
+        const coreW = Math.max(1, w - 0.8);
+        const coreH = Math.max(1, h - 0.8);
+        const core = new THREE.Mesh(new THREE.BoxGeometry(coreW, coreH, localThermal + 0.2), thermalBreakMaterial);
+        core.castShadow = true;
+        core.receiveShadow = true;
+        pGroup.add(core);
+
+        const frontShell = new THREE.Mesh(new THREE.BoxGeometry(w, h, shellD), currentMat);
+        frontShell.position.z = localThermal / 2 + shellD / 2;
+        frontShell.castShadow = true;
+        frontShell.receiveShadow = true;
+        pGroup.add(frontShell);
+      } else {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), currentMat);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        pGroup.add(body);
+      }
+
+      // Subtle architectural rebate / glazing bead step
+      if (!isThresholdProfile) {
+        const stepD = Math.max(4, d * (isFlushFrame && isSash ? 0.14 : 0.2));
+        const stepW = isSash ? Math.max(1, w - 8) : Math.max(1, w - 12);
+        const stepH = isSash ? Math.max(1, h - 8) : Math.max(1, h - 12);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(stepW, stepH, stepD), currentMat);
+        step.position.z = d / 2 + stepD / 2 - 1;
+        pGroup.add(step);
+      }
+
+      // Optional perimeter renovation / plaster flange for 112/122/132/133/142 frame codes
+      if (opts?.addFlange && !isThresholdProfile) {
+        const flangeW = 18;
+        const flangeD = 4;
+        const fSide = opts.flangeSide;
+        let fw = w;
+        let fh = h;
+        let fx = 0;
+        let fy = 0;
+        if (fSide === 'top') {
+          fh = flangeW;
+          fy = h / 2 + flangeW / 2;
+        } else if (fSide === 'bottom') {
+          fh = flangeW;
+          fy = -(h / 2 + flangeW / 2);
+        } else if (fSide === 'left') {
+          fw = flangeW;
+          fx = -(w / 2 + flangeW / 2);
+          fh = h + flangeW * 2;
+        } else if (fSide === 'right') {
+          fw = flangeW;
+          fx = w / 2 + flangeW / 2;
+          fh = h + flangeW * 2;
+        }
+        const flangeMesh = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, flangeD), currentMat);
+        flangeMesh.position.set(fx, fy, d / 2 + flangeD / 2);
+        flangeMesh.castShadow = true;
+        pGroup.add(flangeMesh);
+      }
 
       pGroup.position.set(x, y, z);
       return pGroup;
+    };
+
+    const createGlassWithGasket = (gw: number, gh: number, thickness: number, gx: number, gy: number, gz: number) => {
+      const gGroup = new THREE.Group();
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(gw + 4, gh + 4, thickness), glassMaterial);
+      gGroup.add(glass);
+
+      // Thin EPDM gasket border framing the glass unit
+      const gasketT = 4.5;
+      const gasketD = thickness + 5;
+      const topG = new THREE.Mesh(new THREE.BoxGeometry(gw + 4, gasketT, gasketD), gasketMaterial);
+      topG.position.y = gh / 2;
+      const botG = new THREE.Mesh(new THREE.BoxGeometry(gw + 4, gasketT, gasketD), gasketMaterial);
+      botG.position.y = -gh / 2;
+      const leftG = new THREE.Mesh(new THREE.BoxGeometry(gasketT, gh, gasketD), gasketMaterial);
+      leftG.position.x = -gw / 2;
+      const rightG = new THREE.Mesh(new THREE.BoxGeometry(gasketT, gh, gasketD), gasketMaterial);
+      rightG.position.x = gw / 2;
+      gGroup.add(topG, botG, leftG, rightG);
+
+      gGroup.position.set(gx, gy, gz);
+      return gGroup;
     };
 
     const createHandle = (x: number, y: number, z: number, isLeft: boolean) => {
@@ -233,7 +377,7 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
     };
 
     const createHinge = (x: number, y: number, z: number) => {
-      const hingeGeo = new THREE.CylinderGeometry(5, 5, 30, 16);
+      const hingeGeo = new THREE.CylinderGeometry(5, 5, 32, 16);
       const hinge = new THREE.Mesh(hingeGeo, hardwareMaterial);
       hinge.position.set(x, y, z);
       return hinge;
@@ -241,7 +385,7 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
 
     const createOpeningSymbol = (gw: number, gh: number, type: string, x: number, y: number, z: number) => {
       const sGroup = new THREE.Group();
-      const dashZ = z + 2.5; 
+      const dashZ = z + 2.5;
       const hw = gw / 2;
       const hh = gh / 2;
 
@@ -255,11 +399,11 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
       if (type.includes('sliding')) {
         const arrowLen = gw * 0.3;
         addLine([
-          new THREE.Vector3(-arrowLen/2, 0, 0),
-          new THREE.Vector3(arrowLen/2, 0, 0),
-          new THREE.Vector3(arrowLen/2 - 20, 15, 0),
-          new THREE.Vector3(arrowLen/2, 0, 0),
-          new THREE.Vector3(arrowLen/2 - 20, -15, 0)
+          new THREE.Vector3(-arrowLen / 2, 0, 0),
+          new THREE.Vector3(arrowLen / 2, 0, 0),
+          new THREE.Vector3(arrowLen / 2 - 20, 15, 0),
+          new THREE.Vector3(arrowLen / 2, 0, 0),
+          new THREE.Vector3(arrowLen / 2 - 20, -15, 0),
         ], false);
       } else {
         if (type.includes('left')) {
@@ -277,10 +421,10 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
       return sGroup;
     };
 
-    const buildModel = (node: WindowNode, xOffset: number, yOffset: number, w: number, h: number) => {
-      const profileDepth = 65; 
-      const frameW = system.frameWidth;
+    const bottomFw = unit.hasThreshold ? Math.min(18, frameW) : frameW;
+    let slidingPaneIdx = 0;
 
+    const buildModel = (node: WindowNode, xOffset: number, yOffset: number, w: number, h: number) => {
       if (node.type === 'container' && node.children && node.children.length === 2 && node.splitRatio) {
         const isVert = node.direction === 'vertical';
         const avail = isVert ? w - frameW : h - frameW;
@@ -290,19 +434,17 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
         const my = isVert ? yOffset : yOffset + s1;
         const mw = isVert ? frameW : w;
         const mh = isVert ? h : frameW;
-        group.add(createProfile(mw, mh, profileDepth, mx + mw/2 - centerX, centerY - (my + mh/2), 0));
+        group.add(createProfile(mw, mh, frameDepth, mx + mw / 2 - centerX, centerY - (my + mh / 2), 0));
         buildModel(node.children[0], xOffset, yOffset, isVert ? s1 : w, isVert ? h : s1);
         buildModel(node.children[1], isVert ? xOffset + s1 + frameW : xOffset, isVert ? yOffset : yOffset + s1 + frameW, isVert ? s2 : w, isVert ? h : s2);
       } else {
         if (node.type === 'void') return;
         const isOpening = node.openingType && node.openingType !== 'fixed';
-        
+
         const leftFw = xOffset === 0 ? frameW : 0;
         const rightFw = (xOffset + w >= unit.width - 1) ? frameW : 0;
         const topFw = yOffset === 0 ? frameW : 0;
-        const currentBottomFw = (yOffset + h >= unit.height - 1) 
-          ? (unit.hasThreshold ? bottomFw : frameW) 
-          : 0;
+        const currentBottomFw = (yOffset + h >= unit.height - 1) ? bottomFw : 0;
 
         const daylightX = xOffset + leftFw;
         const daylightY = yOffset + topFw;
@@ -310,73 +452,86 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
         const daylightH = Math.max(0, h - topFw - currentBottomFw);
 
         if (isOpening) {
-          const sashW = 65;
-          const zPos = 15; 
-          group.add(createProfile(daylightW, sashW, profileDepth, daylightX + daylightW/2 - centerX, centerY - (daylightY + sashW/2), zPos, true));
-          group.add(createProfile(daylightW, sashW, profileDepth, daylightX + daylightW/2 - centerX, centerY - (daylightY + daylightH - sashW/2), zPos, true));
-          group.add(createProfile(sashW, daylightH, profileDepth, daylightX + sashW/2 - centerX, centerY - (daylightY + daylightH/2), zPos, true));
-          group.add(createProfile(sashW, daylightH, profileDepth, daylightX + daylightW - sashW/2 - centerX, centerY - (daylightY + daylightH/2), zPos, true));
-          
-          const gw = daylightW - 2 * sashW;
-          const gh = daylightH - 2 * sashW;
-          const glassGeo = new THREE.BoxGeometry(gw + 5, gh + 5, 10);
-          const glass = new THREE.Mesh(glassGeo, glassMaterial);
-          const gx = daylightX + daylightW/2 - centerX;
-          const gy = centerY - (daylightY + daylightH/2);
-          const gz = zPos + profileDepth/2;
-          glass.position.set(gx, gy, gz);
-          group.add(glass);
-
-          if (node.openingType) {
-            group.add(createOpeningSymbol(gw, gh, node.openingType, gx, gy, gz + 6));
+          let zPos = 0;
+          if (isSlidingSystem) {
+            // Offset alternating sliding sashes onto front/rear tracks inside the deep frame cavity
+            const trackOffset = Math.max(10, (frameDepth - sashDepth) / 2 - 4);
+            zPos = slidingPaneIdx % 2 === 0 ? trackOffset : -trackOffset;
+            slidingPaneIdx += 1;
+          } else {
+            // Hinged sash projects slightly forward unless flush frame code (e.g. 103) is chosen
+            zPos = isFlushFrame
+              ? (sashDepth - frameDepth) / 2
+              : Math.max(6, (sashDepth - frameDepth) + 6);
           }
 
-          if (node.openingType.includes('sliding')) {
-            group.add(createHandle(gx - gw/2 + 20, gy, gz + 15, false));
-          } else if (node.openingType.includes('left')) {
-            group.add(createHandle(gx + gw/2 - 10, gy, gz + 15, true));
-            group.add(createHinge(gx - gw/2 - 20, gy + gh/2 - 40, gz));
-            group.add(createHinge(gx - gw/2 - 20, gy - gh/2 + 40, gz));
-          } else if (node.openingType.includes('right')) {
-            group.add(createHandle(gx - gw/2 + 10, gy, gz + 15, false));
-            group.add(createHinge(gx + gw/2 + 20, gy + gh/2 - 40, gz));
-            group.add(createHinge(gx + gw/2 + 20, gy - gh/2 + 40, gz));
+          group.add(createProfile(daylightW, sashFaceW, sashDepth, daylightX + daylightW / 2 - centerX, centerY - (daylightY + sashFaceW / 2), zPos, { isSash: true }));
+          group.add(createProfile(daylightW, sashFaceW, sashDepth, daylightX + daylightW / 2 - centerX, centerY - (daylightY + daylightH - sashFaceW / 2), zPos, { isSash: true }));
+          group.add(createProfile(sashFaceW, daylightH, sashDepth, daylightX + sashFaceW / 2 - centerX, centerY - (daylightY + daylightH / 2), zPos, { isSash: true }));
+          group.add(createProfile(sashFaceW, daylightH, sashDepth, daylightX + daylightW - sashFaceW / 2 - centerX, centerY - (daylightY + daylightH / 2), zPos, { isSash: true }));
+
+          const gw = Math.max(10, daylightW - 2 * sashFaceW);
+          const gh = Math.max(10, daylightH - 2 * sashFaceW);
+          const gx = daylightX + daylightW / 2 - centerX;
+          const gy = centerY - (daylightY + daylightH / 2);
+          const gz = zPos;
+
+          group.add(createGlassWithGasket(gw, gh, realGlassThickness, gx, gy, gz));
+
+          const faceZ = zPos + sashDepth / 2 + 4;
+          if (node.openingType) {
+            group.add(createOpeningSymbol(gw, gh, node.openingType, gx, gy, faceZ));
+          }
+
+          if (node.openingType?.includes('sliding')) {
+            group.add(createHandle(gx - gw / 2 + 20, gy, faceZ + 8, false));
+          } else if (node.openingType?.includes('left')) {
+            group.add(createHandle(gx + gw / 2 - 10, gy, faceZ + 8, true));
+            group.add(createHinge(gx - gw / 2 - 16, gy + gh / 2 - 45, faceZ));
+            group.add(createHinge(gx - gw / 2 - 16, gy - gh / 2 + 45, faceZ));
+          } else if (node.openingType?.includes('right')) {
+            group.add(createHandle(gx - gw / 2 + 10, gy, faceZ + 8, false));
+            group.add(createHinge(gx + gw / 2 + 16, gy + gh / 2 - 45, faceZ));
+            group.add(createHinge(gx + gw / 2 + 16, gy - gh / 2 + 45, faceZ));
           } else if (node.openingType === 'tilt') {
-            group.add(createHandle(gx, gy - gh/2 + 10, gz + 15, false));
-            group.add(createHinge(gx - gw/2 + 40, gy - gh/2 - 20, gz));
-            group.add(createHinge(gx + gw/2 - 40, gy - gh/2 - 20, gz));
+            group.add(createHandle(gx, gy - gh / 2 + 10, faceZ + 8, false));
+            group.add(createHinge(gx - gw / 2 + 40, gy - gh / 2 - 16, faceZ));
+            group.add(createHinge(gx + gw / 2 - 40, gy - gh / 2 - 16, faceZ));
           }
         } else {
-          const glassGeo = new THREE.BoxGeometry(daylightW + 5, daylightH + 5, 10);
-          const glass = new THREE.Mesh(glassGeo, glassMaterial);
-          const gx = daylightX + daylightW/2 - centerX;
-          const gy = centerY - (daylightY + daylightH/2);
-          const gz = profileDepth/2 - 5;
-          glass.position.set(gx, gy, gz);
-          group.add(glass);
+          const gx = daylightX + daylightW / 2 - centerX;
+          const gy = centerY - (daylightY + daylightH / 2);
+          group.add(createGlassWithGasket(daylightW, daylightH, realGlassThickness, gx, gy, 0));
         }
       }
     };
 
-    const frameW = system.frameWidth;
-    const profileDepth = 65; 
-    const bottomFw = unit.hasThreshold ? 15 : frameW;
+    // Outer frame using real frameWidth, frameDepth, thermal break & flange options
+    group.add(createProfile(unit.width, frameW, frameDepth, 0, centerY - frameW / 2, 0, { addFlange: hasFlange, flangeSide: 'top' }));
 
-    // Top profile
-    group.add(createProfile(unit.width, frameW, profileDepth, 0, centerY - frameW/2, 0));
-
-    // Bottom profile (Standard or Threshold)
     if (unit.hasThreshold) {
-      group.add(createProfile(unit.width, bottomFw, profileDepth, 0, -(centerY - bottomFw/2), 0, false, true));
+      group.add(createProfile(unit.width, bottomFw, frameDepth, 0, -(centerY - bottomFw / 2), 0, { isThreshold: true }));
     } else {
-      group.add(createProfile(unit.width, frameW, profileDepth, 0, -(centerY - frameW/2), 0));
+      group.add(createProfile(unit.width, frameW, frameDepth, 0, -(centerY - frameW / 2), 0, { addFlange: hasFlange, flangeSide: 'bottom' }));
     }
 
-    // Left & Right profiles
     const lrHeight = unit.hasThreshold ? unit.height - bottomFw : unit.height;
     const lrY = unit.hasThreshold ? (bottomFw / 2) : 0;
-    group.add(createProfile(frameW, lrHeight, profileDepth, -(centerX - frameW/2), lrY, 0));
-    group.add(createProfile(frameW, lrHeight, profileDepth, (centerX - frameW/2), lrY, 0));
+    group.add(createProfile(frameW, lrHeight, frameDepth, -(centerX - frameW / 2), lrY, 0, { addFlange: hasFlange, flangeSide: 'left' }));
+    group.add(createProfile(frameW, lrHeight, frameDepth, (centerX - frameW / 2), lrY, 0, { addFlange: hasFlange, flangeSide: 'right' }));
+
+    // Dual stainless sliding rails visible inside deep sliding frames
+    if (isSlidingSystem) {
+      const railSpanW = Math.max(50, unit.width - frameW * 2);
+      const railZOffset = Math.max(12, frameDepth * 0.24);
+      [-railZOffset, railZOffset].forEach((rz) => {
+        const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(railSpanW, 7, 6), railMaterial);
+        bottomRail.position.set(0, -(centerY - bottomFw - 3.5), rz);
+        const topRail = new THREE.Mesh(new THREE.BoxGeometry(railSpanW, 6, 6), railMaterial);
+        topRail.position.set(0, centerY - frameW - 3, rz);
+        group.add(bottomRail, topRail);
+      });
+    }
 
     buildModel(unit.rootNode, 0, 0, unit.width, unit.height);
     scene.add(group);
@@ -392,10 +547,10 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
     let isDragging = false;
     let prevX = 0;
     let prevY = 0;
-    const onMouseDown = (e: MouseEvent) => { 
-      isDragging = true; 
-      prevX = e.clientX; 
-      prevY = e.clientY; 
+    const onMouseDown = (e: MouseEvent) => {
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
     };
     const onMouseMove = (e: MouseEvent) => {
       if (!isDragging) return;
@@ -452,6 +607,20 @@ const ThreeDPreview = forwardRef<ThreeDPreviewHandle, ThreeDPreviewProps>(({
       containerEl.removeEventListener('wheel', onWheel);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
+      // Dispose geometries and materials to avoid GPU memory leaks across system switches
+      group.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) {
+          (obj as THREE.Mesh).geometry.dispose();
+        }
+      });
+      profileMaterial.dispose();
+      thermalBreakMaterial.dispose();
+      gasketMaterial.dispose();
+      railMaterial.dispose();
+      thresholdMaterial.dispose();
+      glassMaterial.dispose();
+      symbolMaterial.dispose();
+      hardwareMaterial.dispose();
       if (rendererRef.current && containerEl) {
         try {
           containerEl.removeChild(rendererRef.current.domElement);
