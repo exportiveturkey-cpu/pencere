@@ -30,8 +30,8 @@ export const PROFILE_SYSTEMS: ProfileSystem[] = [
     tiltTurnLaborPrice: 350,
     tiltTurnLaborPriceUsd: 10.5,
     correctionConfig: { sashOverlap: 8, glassClearance: 5, mullionCorrection: 0, frameCornerWelding: 0 },
-    profileCodes: { frame: '64T-101', sash: '64T-201', mullion: '64T-301', glazingBead: '64T-401' },
-    profileWeights: { frame: 1.420, sash: 1.680, mullion: 1.520, glazingBead: 0.280 }
+    profileCodes: { frame: '64T-102-18', sash: '64T-201-18', mullion: '64T-301-18', glazingBead: '64T-401' },
+    profileWeights: { frame: 1.509, sash: 1.451, mullion: 1.404, glazingBead: 0.280 }
   },
   { 
     id: 'kurt-70t-th', 
@@ -432,23 +432,52 @@ export const KURTOGLU_51LS_CATALOG: CatalogProfileItem[] = [
 
 export const KURTOGLU_KTR64T_CATALOG: CatalogProfileItem[] = [
   // Frame Profiles (Kasa)
-  { code: '64T-101', weight: 1.420, type: 'frame', nameTr: 'Kasa Profili (Standart)', nameEn: 'Standard Frame Profile' },
-  { code: '64T-102', weight: 1.680, type: 'frame', nameTr: 'Geniş Kasa Profili', nameEn: 'Wide Frame Profile' },
-  { code: '64T-103', weight: 1.560, type: 'frame', nameTr: 'Hemyüz Kasa Profili', nameEn: 'Flush Frame Profile' },
-  { code: '64T-112', weight: 1.540, type: 'frame', nameTr: 'Dışa Açılır Kasa Profili', nameEn: 'Outward Opening Frame Profile' },
-  { code: '64T-121', weight: 1.720, type: 'frame', nameTr: 'Sıva Üstü Pervazlı Kasa', nameEn: 'Flanged / Joint Frame Profile' },
+  { code: '64T-102-18', weight: 1.509, type: 'frame', nameTr: 'Kasa Profili (1.8mm)', nameEn: 'Frame Profile (1.8mm)' },
+  { code: '64T-102-15', weight: 1.390, type: 'frame', nameTr: 'Kasa Profili (1.5mm)', nameEn: 'Frame Profile (1.5mm)' },
+  { code: '64T-112-15', weight: 1.595, type: 'frame', nameTr: 'Pervazlı Kasa Profili (1.5mm)', nameEn: 'Flanged Frame Profile (1.5mm)' },
+  { code: '64T-122-18', weight: 1.646, type: 'frame', nameTr: 'Dar Pervazlı Kasa Profili (1.8mm)', nameEn: 'Narrow Flanged Frame (1.8mm)' },
+  { code: '64T-132-15', weight: 1.700, type: 'frame', nameTr: 'Geniş Pervazlı Kasa Profili (1.5mm)', nameEn: 'Wide Flanged Frame (1.5mm)' },
+  { code: '64T-142-15', weight: 1.603, type: 'frame', nameTr: 'Yuvarlak Pervazlı Kasa Profili (1.5mm)', nameEn: 'Rounded Frame Profile (1.5mm)' },
+  { code: '64T-103-18', weight: 1.701, type: 'frame', nameTr: 'Geniş Kasa Profili (1.8mm)', nameEn: 'Wide Frame Profile (1.8mm)' },
+  { code: '64T-113-18', weight: 1.930, type: 'frame', nameTr: 'Pervazlı Geniş Kasa Profili (1.8mm)', nameEn: 'Wide Flanged Frame (1.8mm)' },
+  { code: '64T-133-18', weight: 1.995, type: 'frame', nameTr: 'Geniş Pervazlı Yüksek Kasa (1.8mm)', nameEn: 'Extra Wide Flanged Frame (1.8mm)' },
+  { code: '64T-104-18', weight: 1.897, type: 'frame', nameTr: 'Ekstra Geniş Kasa Profili (1.8mm)', nameEn: 'Extra Wide Frame Profile (1.8mm)' },
+  { code: '64T-105-18', weight: 2.479, type: 'frame', nameTr: 'Ağır Tip Geniş Kasa Profili (1.8mm)', nameEn: 'Heavy Wide Frame Profile (1.8mm)' },
+  { code: '64T-123-18', weight: 1.562, type: 'frame', nameTr: 'Düz / Çift Yönlü Kasa Profili (1.8mm)', nameEn: 'Flush / Symmetrical Frame (1.8mm)' },
 
   // Sash Profiles (Kanat)
-  { code: '64T-201', weight: 1.680, type: 'sash', nameTr: 'Pencere Kanat Profili', nameEn: 'Window Sash Profile' },
-  { code: '64T-202', weight: 1.740, type: 'sash', nameTr: 'Dışa Açılır Kanat Profili', nameEn: 'Outward Opening Sash Profile' },
-  { code: '64T-211', weight: 1.650, type: 'sash', nameTr: 'İçeri Açılır Düz Kanat', nameEn: 'Inward Opening Flat Sash' },
-  { code: '64T-216', weight: 2.150, type: 'sash', nameTr: 'Kapı Kanat Profili', nameEn: 'Door Sash Profile' },
-  { code: '64T-217', weight: 2.220, type: 'sash', nameTr: 'Dışa Açılır Kapı Kanat', nameEn: 'Outward Opening Door Sash' },
+  { code: '64T-201-18', weight: 1.451, type: 'sash', nameTr: 'Pencere Kanat Profili (1.8mm)', nameEn: 'Window Sash Profile (1.8mm)' },
+  { code: '64T-201-15', weight: 1.316, type: 'sash', nameTr: 'Pencere Kanat Profili (1.5mm)', nameEn: 'Window Sash Profile (1.5mm)' },
+  { code: '64T-201-20', weight: 1.492, type: 'sash', nameTr: 'Pencere Kanat Profili (2.0mm)', nameEn: 'Window Sash Profile (2.0mm)' },
+  { code: '64T-202-18', weight: 1.688, type: 'sash', nameTr: 'Geniş Pencere Kanat Profili (1.8mm)', nameEn: 'Wide Window Sash (1.8mm)' },
+  { code: '64T-202-15', weight: 1.508, type: 'sash', nameTr: 'Geniş Pencere Kanat Profili (1.5mm)', nameEn: 'Wide Window Sash (1.5mm)' },
+  { code: '64T-202-20', weight: 1.753, type: 'sash', nameTr: 'Geniş Pencere Kanat Profili (2.0mm)', nameEn: 'Wide Window Sash (2.0mm)' },
+  { code: '64T-203-18', weight: 1.880, type: 'sash', nameTr: 'Yüksek Pencere Kanat Profili (1.8mm)', nameEn: 'High Window Sash (1.8mm)' },
+  { code: '64T-204-18', weight: 2.068, type: 'sash', nameTr: 'Ağır Pencere Kanat Profili (1.8mm)', nameEn: 'Heavy Window Sash (1.8mm)' },
+  { code: '64T-204-15', weight: 1.837, type: 'sash', nameTr: 'Ağır Pencere Kanat Profili (1.5mm)', nameEn: 'Heavy Window Sash (1.5mm)' },
+  { code: '64T-204-20', weight: 2.169, type: 'sash', nameTr: 'Ağır Pencere Kanat Profili (2.0mm)', nameEn: 'Heavy Window Sash (2.0mm)' },
+  { code: '64T-205-18', weight: 2.259, type: 'sash', nameTr: 'Kapı Kanat Profili (1.8mm)', nameEn: 'Door Sash Profile (1.8mm)' },
+  { code: '64T-205-15', weight: 1.987, type: 'sash', nameTr: 'Kapı Kanat Profili (1.5mm)', nameEn: 'Door Sash Profile (1.5mm)' },
+  { code: '64T-205-20', weight: 2.332, type: 'sash', nameTr: 'Kapı Kanat Profili (2.0mm)', nameEn: 'Door Sash Profile (2.0mm)' },
+  { code: '64T-206-18', weight: 2.342, type: 'sash', nameTr: 'Ekstra Geniş Kanat Profili (1.8mm)', nameEn: 'Extra Wide Sash Profile (1.8mm)' },
+  { code: '64T-207-18', weight: 2.518, type: 'sash', nameTr: 'Ağır Tip Kapı Kanat Profili (1.8mm)', nameEn: 'Heavy Door Sash Profile (1.8mm)' },
+  { code: '64T-215-18', weight: 2.127, type: 'sash', nameTr: 'Dar Tip Kapı Kanat Profili (1.8mm)', nameEn: 'Slim Door Sash Profile (1.8mm)' },
 
   // Mullion Profiles (Orta Kayıt)
-  { code: '64T-301', weight: 1.520, type: 'mullion', nameTr: 'Orta Kayıt Profili', nameEn: 'Mullion Profile' },
-  { code: '64T-302', weight: 1.890, type: 'mullion', nameTr: 'Geniş / Ağır Orta Kayıt', nameEn: 'Heavy Mullion Profile' },
-  { code: '64T-303', weight: 2.450, type: 'mullion', nameTr: 'Statik Takviyeli Orta Kayıt', nameEn: 'Reinforced Static Mullion' }
+  { code: '64T-301-18', weight: 1.404, type: 'mullion', nameTr: 'Orta Kayıt Profili (1.8mm)', nameEn: 'Mullion Profile (1.8mm)' },
+  { code: '64T-301-15', weight: 1.306, type: 'mullion', nameTr: 'Orta Kayıt Profili (1.5mm)', nameEn: 'Mullion Profile (1.5mm)' },
+  { code: '64T-301-20', weight: 1.438, type: 'mullion', nameTr: 'Orta Kayıt Profili (2.0mm)', nameEn: 'Mullion Profile (2.0mm)' },
+  { code: '64T-306-18', weight: 1.554, type: 'mullion', nameTr: 'Dar Yüksek Orta Kayıt (1.8mm)', nameEn: 'Slim Deep Mullion (1.8mm)' },
+  { code: '64T-302-18', weight: 1.648, type: 'mullion', nameTr: 'Geniş Orta Kayıt Profili (1.8mm)', nameEn: 'Wide Mullion Profile (1.8mm)' },
+  { code: '64T-302-15', weight: 1.514, type: 'mullion', nameTr: 'Geniş Orta Kayıt Profili (1.5mm)', nameEn: 'Wide Mullion Profile (1.5mm)' },
+  { code: '64T-302-20', weight: 1.706, type: 'mullion', nameTr: 'Geniş Orta Kayıt Profili (2.0mm)', nameEn: 'Wide Mullion Profile (2.0mm)' },
+  { code: '64T-303-18', weight: 1.835, type: 'mullion', nameTr: 'Ağır Orta Kayıt Profili (1.8mm)', nameEn: 'Heavy Mullion Profile (1.8mm)' },
+  { code: '64T-304-18', weight: 2.036, type: 'mullion', nameTr: 'Ekstra Geniş Orta Kayıt (1.8mm)', nameEn: 'Extra Wide Mullion (1.8mm)' },
+  { code: '64T-304-15', weight: 1.843, type: 'mullion', nameTr: 'Ekstra Geniş Orta Kayıt (1.5mm)', nameEn: 'Extra Wide Mullion (1.5mm)' },
+  { code: '64T-305-18', weight: 2.618, type: 'mullion', nameTr: 'Çok Geniş Orta Kayıt Profili (1.8mm)', nameEn: 'Very Wide Mullion (1.8mm)' },
+  { code: '64T-312-18', weight: 2.694, type: 'mullion', nameTr: 'Takviyeli Oval Orta Kayıt (1.8mm)', nameEn: 'Reinforced Aero Mullion (1.8mm)' },
+  { code: '64T-312-15', weight: 2.404, type: 'mullion', nameTr: 'Takviyeli Oval Orta Kayıt (1.5mm)', nameEn: 'Reinforced Aero Mullion (1.5mm)' },
+  { code: '64T-322-18', weight: 2.482, type: 'mullion', nameTr: 'Geniş Kutu Takviyeli Orta Kayıt (1.8mm)', nameEn: 'Wide Box Reinforced Mullion (1.8mm)' }
 ];
 
 export const KURTOGLU_58T_CATALOG: CatalogProfileItem[] = [
