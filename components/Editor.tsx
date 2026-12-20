@@ -4,7 +4,7 @@ import { Unit, WindowNode, ProfileSystem, Language, Accessory, SplitDirection, U
 import Visualizer, { getYCuts, getXCuts, getSegmentsFromCuts } from './Visualizer';
 import ThreeDPreview, { ThreeDPreviewHandle } from './ThreeDPreview';
 import CrossSection from './CrossSection';
-import { INITIAL_ROOT_NODE, GLASS_TYPES, COLOR_GROUPS, KURTOGLU_70T_CATALOG, KURTOGLU_51LS_CATALOG, KURTOGLU_KTR64T_CATALOG, KURTOGLU_58T_CATALOG } from '../constants';
+import { INITIAL_ROOT_NODE, GLASS_TYPES, COLOR_GROUPS, KURTOGLU_70T_CATALOG, KURTOGLU_51LS_CATALOG, KURTOGLU_KTR64T_CATALOG, KURTOGLU_58T_CATALOG, ASAS_RWT64_CATALOG, ASAS_RWT75_CATALOG } from '../constants';
 import { v4 as uuidv4 } from 'uuid';
 import { ArrowLeft, Save, SplitSquareHorizontal, SplitSquareVertical, Trash2, Layout, Settings2, Ruler, MousePointer2, Undo2, ChevronUp, Wrench, Box, Square, Triangle, Circle, BoxSelect, Monitor, ZoomIn, ZoomOut, Maximize, Layers, Sparkles, Zap, Package, Check, Sun, Moon, Loader2, Camera, Upload, X, Image as ImageIcon, ArrowLeftRight, Copy, Printer, Download, RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { t } from '../translations';
@@ -940,6 +940,14 @@ const getNormalizedSystemId = (sysIdOrName: string, systems: ProfileSystem[], fr
       const found64T = systems.find(s => s.id === 'kurt-ktr-64t' || s.id.includes('64t') || s.name.toUpperCase().includes('64T'));
       if (found64T) return found64T.id;
     }
+    if (code.startsWith('AT64') || code.startsWith('RWT64')) {
+      const foundRwt64 = systems.find(s => s.id === 'asas-rwt-64' || s.id.includes('rwt-64') || s.name.toUpperCase().includes('RWT 64'));
+      if (foundRwt64) return foundRwt64.id;
+    }
+    if (code.startsWith('AMT75') || code.startsWith('RWT75')) {
+      const foundRwt75 = systems.find(s => s.id === 'asas-rwt-75' || s.id.includes('rwt-75') || s.name.toUpperCase().includes('RWT 75'));
+      if (foundRwt75) return foundRwt75.id;
+    }
     if (code.startsWith('70T')) {
       const found70T = systems.find(s => s.id === 'kurt-70t-th' || s.id.includes('70t') || s.name.toUpperCase().includes('70T'));
       if (found70T) return found70T.id;
@@ -1046,6 +1054,16 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       if (code && KURTOGLU_KTR64T_CATALOG.some(p => p.type === 'frame' && p.code === code)) return code;
       return '64T-102-18';
     }
+    if (initialSysId === 'asas-rwt-64' || initialSysId.includes('rwt-64')) {
+      const code = sys?.profileCodes?.frame;
+      if (code && ASAS_RWT64_CATALOG.some(p => p.type === 'frame' && p.code === code)) return code;
+      return 'AT64F01';
+    }
+    if (initialSysId === 'asas-rwt-75' || initialSysId.includes('rwt-75')) {
+      const code = sys?.profileCodes?.frame;
+      if (code && ASAS_RWT75_CATALOG.some(p => p.type === 'frame' && p.code === code)) return code;
+      return 'AMT75F02';
+    }
     if (sys?.profileCodes?.frame) return sys.profileCodes.frame;
     return initialSysId === 'kurt-51ls' ? '51LS-101-00' : '70T-102-18';
   });
@@ -1063,6 +1081,16 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       if (code && KURTOGLU_KTR64T_CATALOG.some(p => p.type === 'sash' && p.code === code)) return code;
       return '64T-201-18';
     }
+    if (initialSysId === 'asas-rwt-64' || initialSysId.includes('rwt-64')) {
+      const code = sys?.profileCodes?.sash;
+      if (code && ASAS_RWT64_CATALOG.some(p => p.type === 'sash' && p.code === code)) return code;
+      return 'AT64V07';
+    }
+    if (initialSysId === 'asas-rwt-75' || initialSysId.includes('rwt-75')) {
+      const code = sys?.profileCodes?.sash;
+      if (code && ASAS_RWT75_CATALOG.some(p => p.type === 'sash' && p.code === code)) return code;
+      return 'AMT75V02';
+    }
     if (sys?.profileCodes?.sash) return sys.profileCodes.sash;
     return initialSysId === 'kurt-51ls' ? '51LS-201-00' : '70T-201-18';
   });
@@ -1079,6 +1107,16 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       const code = sys?.profileCodes?.mullion;
       if (code && KURTOGLU_KTR64T_CATALOG.some(p => p.type === 'mullion' && p.code === code)) return code;
       return '64T-301-18';
+    }
+    if (initialSysId === 'asas-rwt-64' || initialSysId.includes('rwt-64')) {
+      const code = sys?.profileCodes?.mullion;
+      if (code && ASAS_RWT64_CATALOG.some(p => p.type === 'mullion' && p.code === code)) return code;
+      return 'AT64M01';
+    }
+    if (initialSysId === 'asas-rwt-75' || initialSysId.includes('rwt-75')) {
+      const code = sys?.profileCodes?.mullion;
+      if (code && ASAS_RWT75_CATALOG.some(p => p.type === 'mullion' && p.code === code)) return code;
+      return 'AMT75M02';
     }
     if (sys?.profileCodes?.mullion) return sys.profileCodes.mullion;
     return initialSysId === 'kurt-51ls' ? '51LS-301-00' : '70T-301-18';
@@ -1136,6 +1174,26 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       }
       if (!KURTOGLU_58T_CATALOG.some(p => p.type === 'mullion' && p.code === selectedMullionProfile)) {
         setSelectedMullionProfile('58T-301-18');
+      }
+    } else if (systemId === 'asas-rwt-64' || systemId.includes('rwt-64')) {
+      if (!ASAS_RWT64_CATALOG.some(p => p.type === 'frame' && p.code === selectedFrameProfile)) {
+        setSelectedFrameProfile('AT64F01');
+      }
+      if (!ASAS_RWT64_CATALOG.some(p => p.type === 'sash' && p.code === selectedSashProfile)) {
+        setSelectedSashProfile('AT64V07');
+      }
+      if (!ASAS_RWT64_CATALOG.some(p => p.type === 'mullion' && p.code === selectedMullionProfile)) {
+        setSelectedMullionProfile('AT64M01');
+      }
+    } else if (systemId === 'asas-rwt-75' || systemId.includes('rwt-75')) {
+      if (!ASAS_RWT75_CATALOG.some(p => p.type === 'frame' && p.code === selectedFrameProfile)) {
+        setSelectedFrameProfile('AMT75F02');
+      }
+      if (!ASAS_RWT75_CATALOG.some(p => p.type === 'sash' && p.code === selectedSashProfile)) {
+        setSelectedSashProfile('AMT75V02');
+      }
+      if (!ASAS_RWT75_CATALOG.some(p => p.type === 'mullion' && p.code === selectedMullionProfile)) {
+        setSelectedMullionProfile('AMT75M02');
       }
     } else if (sys?.profileCodes) {
       if (sys.profileCodes.frame && selectedFrameProfile !== sys.profileCodes.frame) {
@@ -1330,6 +1388,14 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       setSelectedFrameProfile('58T-102-18');
       setSelectedSashProfile('58T-201-18');
       setSelectedMullionProfile('58T-301-18');
+    } else if (newSystemId === 'asas-rwt-64' || newSystemId.includes('rwt-64')) {
+      setSelectedFrameProfile('AT64F01');
+      setSelectedSashProfile('AT64V07');
+      setSelectedMullionProfile('AT64M01');
+    } else if (newSystemId === 'asas-rwt-75' || newSystemId.includes('rwt-75')) {
+      setSelectedFrameProfile('AMT75F02');
+      setSelectedSashProfile('AMT75V02');
+      setSelectedMullionProfile('AMT75M02');
     } else if (targetSystem?.profileCodes) {
       if (targetSystem.profileCodes.frame) setSelectedFrameProfile(targetSystem.profileCodes.frame);
       if (targetSystem.profileCodes.sash) setSelectedSashProfile(targetSystem.profileCodes.sash);
@@ -1415,6 +1481,14 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
           setSelectedFrameProfile('58T-102-18');
           setSelectedSashProfile('58T-201-18');
           setSelectedMullionProfile('58T-301-18');
+        } else if (firstComp.id === 'asas-rwt-64' || firstComp.id.includes('rwt-64')) {
+          setSelectedFrameProfile('AT64F01');
+          setSelectedSashProfile('AT64V07');
+          setSelectedMullionProfile('AT64M01');
+        } else if (firstComp.id === 'asas-rwt-75' || firstComp.id.includes('rwt-75')) {
+          setSelectedFrameProfile('AMT75F02');
+          setSelectedSashProfile('AMT75V02');
+          setSelectedMullionProfile('AMT75M02');
         } else if (firstComp.profileCodes) {
           if (firstComp.profileCodes.frame) setSelectedFrameProfile(firstComp.profileCodes.frame);
           if (firstComp.profileCodes.sash) setSelectedSashProfile(firstComp.profileCodes.sash);
@@ -2105,6 +2179,8 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
     if (systemId === 'kurt-70t-th' || systemId.includes('70t')) return KURTOGLU_70T_CATALOG;
     if (systemId === 'kurt-ktr-64t' || systemId.includes('64t')) return KURTOGLU_KTR64T_CATALOG;
     if (systemId === 'kurt-58t' || systemId.includes('58t')) return KURTOGLU_58T_CATALOG;
+    if (systemId === 'asas-rwt-64' || systemId.includes('rwt-64')) return ASAS_RWT64_CATALOG;
+    if (systemId === 'asas-rwt-75' || systemId.includes('rwt-75')) return ASAS_RWT75_CATALOG;
 
     // If the system has custom profile drawings defined in Settings, auto-generate catalog list
     if (selectedSystem?.profileDrawings && selectedSystem.profileDrawings.length > 0) {
@@ -3292,7 +3368,11 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
                                       ? (lang === 'tr' ? '58T Detaylı Profil Kataloğu' : '58T Detailed Profile Selection')
                                       : (systemId === 'kurt-70t-th' || systemId.includes('70t'))
                                         ? (lang === 'tr' ? '70T-TH Detaylı Profil Kataloğu' : '70T-TH Detailed Profile Selection')
-                                        : (lang === 'tr' ? `${selectedSystem?.name || ''} Profil Kataloğu` : `${selectedSystem?.name || ''} Profile Catalog`))
+                                        : (systemId === 'asas-rwt-64' || systemId.includes('rwt-64'))
+                                          ? (lang === 'tr' ? 'RWT 64 Detaylı Profil Kataloğu' : 'RWT 64 Detailed Profile Selection')
+                                          : (systemId === 'asas-rwt-75' || systemId.includes('rwt-75'))
+                                            ? (lang === 'tr' ? 'RWT 75 Detaylı Profil Kataloğu' : 'RWT 75 Detailed Profile Selection')
+                                            : (lang === 'tr' ? `${selectedSystem?.name || ''} Profil Kataloğu` : `${selectedSystem?.name || ''} Profile Catalog`))
                                 : (lang === 'tr' ? 'Detaylı Profil Kod ve Kesit Çizimleri' : 'Detailed Profile Codes & Section Drawings')}
                             </h4>
                           </div>

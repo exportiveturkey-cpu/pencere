@@ -76,8 +76,8 @@ export const PROFILE_SYSTEMS: ProfileSystem[] = [
     tiltTurnLaborPrice: 350,
     tiltTurnLaborPriceUsd: 10.5,
     correctionConfig: { sashOverlap: 8, glassClearance: 5, mullionCorrection: 0, frameCornerWelding: 0 },
-    profileCodes: { frame: 'RWT64-101', sash: 'RWT64-201', mullion: 'RWT64-301', glazingBead: 'RWT64-401' },
-    profileWeights: { frame: 1.480, sash: 1.720, mullion: 1.560, glazingBead: 0.285 }
+    profileCodes: { frame: 'AT64F01', sash: 'AT64V07', mullion: 'AT64M01', glazingBead: 'RWT64-401' },
+    profileWeights: { frame: 1.319, sash: 1.415, mullion: 1.460, glazingBead: 0.285 }
   },
   { 
     id: 'asas-rwt-75', 
@@ -91,38 +91,8 @@ export const PROFILE_SYSTEMS: ProfileSystem[] = [
     tiltTurnLaborPrice: 350,
     tiltTurnLaborPriceUsd: 10.5,
     correctionConfig: { sashOverlap: 8, glassClearance: 5, mullionCorrection: 0, frameCornerWelding: 0 },
-    profileCodes: { frame: 'RWT75-101', sash: 'RWT75-201', mullion: 'RWT75-301', glazingBead: 'RWT75-401' },
-    profileWeights: { frame: 1.680, sash: 1.950, mullion: 1.780, glazingBead: 0.295 }
-  },
-  { 
-    id: 'asas-rs-56', 
-    name: 'Asaş Rescara RS 56 (Thermal Sliding / Sürme)', 
-    type: 'sliding',
-    materialType: 'aluminum',
-    uValue: 2.1, frameWidth: 56, frameDepth: 125, sashDepth: 48, thermalBreakWidth: 20, wallThickness: 1.8,
-    pricePerMeter: 125, profileLength: 6.0,
-    laborPricePerKg: 44,
-    laborPricePerKgUsd: 1.30,
-    hbsbLaborPrice: 750,
-    hbsbLaborPriceUsd: 22.5,
-    correctionConfig: { sashOverlap: 30, glassClearance: 5, mullionCorrection: 0, frameCornerWelding: 0 },
-    profileCodes: { frame: 'RS56-101', sash: 'RS56-201', mullion: 'RS56-301', glazingBead: 'RS56-401' },
-    profileWeights: { frame: 2.400, sash: 1.820, mullion: 2.000, glazingBead: 0.280 }
-  },
-  { 
-    id: 'asas-rne-55', 
-    name: 'Asaş Rescara RNE 55 (Non-Thermal Hinged)', 
-    type: 'hinged',
-    materialType: 'aluminum',
-    uValue: 2.8, frameWidth: 55, frameDepth: 55, sashDepth: 65, wallThickness: 1.5,
-    pricePerMeter: 78, profileLength: 6.0,
-    laborPricePerKg: 32,
-    laborPricePerKgUsd: 0.95,
-    tiltTurnLaborPrice: 320,
-    tiltTurnLaborPriceUsd: 9.5,
-    correctionConfig: { sashOverlap: 8, glassClearance: 5, mullionCorrection: 0, frameCornerWelding: 0 },
-    profileCodes: { frame: 'RNE55-101', sash: 'RNE55-201', mullion: 'RNE55-301', glazingBead: 'RNE55-401' },
-    profileWeights: { frame: 1.250, sash: 1.420, mullion: 1.310, glazingBead: 0.250 }
+    profileCodes: { frame: 'AMT75F02', sash: 'AMT75V02', mullion: 'AMT75M02', glazingBead: 'RWT75-401' },
+    profileWeights: { frame: 1.482, sash: 1.673, mullion: 1.609, glazingBead: 0.295 }
   },
   // --- PİMAPEN PVC SİSTEMLERİ ---
   { 
@@ -190,7 +160,7 @@ export const BRAND_TENANTS: Record<BrandTenantId, BrandTenant> = {
     systemPrefixes: ['asas-'],
     domainHint: 'asas.alumetric.net',
     dealerTitle: 'Asaş Rescara Bayi Portalı',
-    description: 'RWT 64, RWT 75, RS 56 ve RNE 55 serilerine özel optimize katalog.'
+    description: 'RWT 64 ve RWT 75 serilerine özel optimize katalog.'
   },
   pimapen: {
     id: 'pimapen',
@@ -532,4 +502,91 @@ export const KURTOGLU_58T_CATALOG: CatalogProfileItem[] = [
   { code: '58T-322-18', weight: 2.438, type: 'mullion', nameTr: 'Geniş Kutu Takviyeli Orta Kayıt (1.8mm)', nameEn: 'Wide Box Reinforced Mullion (1.8mm)' },
   { code: '58T-323-18', weight: 2.036, type: 'mullion', nameTr: 'Dar Kutu Takviyeli Orta Kayıt (1.8mm)', nameEn: 'Slim Box Reinforced Mullion (1.8mm)' },
   { code: '58T-342-15', weight: 2.017, type: 'mullion', nameTr: 'Flanşlı Takviyeli Orta Kayıt (1.5mm)', nameEn: 'Flanged Reinforced Mullion (1.5mm)' }
+];
+
+export const ASAS_RWT64_CATALOG: CatalogProfileItem[] = [
+  // Frame Profiles (Kasa) - 10 adet
+  { code: 'AT64F01', weight: 1.319, type: 'frame', nameTr: 'Kasa Profili (45mm, 2.0mm)', nameEn: 'Frame Profile (45mm, 2.0mm)' },
+  { code: 'AT64F02', weight: 1.674, type: 'frame', nameTr: 'Kasa Profili (60mm, 2.0mm)', nameEn: 'Frame Profile (60mm, 2.0mm)' },
+  { code: 'AT64F03', weight: 2.098, type: 'frame', nameTr: 'Geniş Kasa Profili (80mm, 2.0mm)', nameEn: 'Wide Frame Profile (80mm, 2.0mm)' },
+  { code: 'AT64F04', weight: 1.109, type: 'frame', nameTr: 'Ekonomik Kasa Profili (44mm, 1.5mm)', nameEn: 'Slim Frame Profile (44mm, 1.5mm)' },
+  { code: 'AT64F05', weight: 1.984, type: 'frame', nameTr: 'Pervazlı Kasa Profili (60+50mm, 2.0mm)', nameEn: 'Flanged Frame Profile (60+50mm, 2.0mm)' },
+  { code: 'AT64F07', weight: 1.490, type: 'frame', nameTr: 'Ekonomik Kasa Profili (59.2mm, 1.6mm)', nameEn: 'Frame Profile (59.2mm, 1.6mm)' },
+  { code: 'AT64F10', weight: 2.766, type: 'frame', nameTr: 'Damlalıklı Geniş Kasa Profili (128mm)', nameEn: 'Wide Threshold Frame Profile (128mm)' },
+  { code: 'AT64F12', weight: 1.836, type: 'frame', nameTr: 'Pervazlı Geniş Kasa Profili (80mm, 1.9mm)', nameEn: 'Wide Flanged Frame Profile (80mm, 1.9mm)' },
+  { code: 'AT64F13', weight: 1.921, type: 'frame', nameTr: 'Yüksek Yalıtımlı Kasa Profili (80mm)', nameEn: 'High Insulation Frame Profile (80mm)' },
+  { code: 'AT64F15', weight: 1.455, type: 'frame', nameTr: 'Pervazlı Kasa Profili (45+20mm)', nameEn: 'Flanged Frame Profile (45+20mm)' },
+
+  // Sash Profiles (Kanat) - 19 adet
+  { code: 'AT64V07', weight: 1.415, type: 'sash', nameTr: 'Pencere Kanat Profili (67.2mm, 1.5mm)', nameEn: 'Window Sash Profile (67.2mm, 1.5mm)' },
+  { code: 'AT64V11', weight: 1.699, type: 'sash', nameTr: 'Pencere Kanat Profili (59.6mm, 1.6mm)', nameEn: 'Window Sash Profile (59.6mm, 1.6mm)' },
+  { code: 'AT64V16', weight: 1.898, type: 'sash', nameTr: 'Geniş Pencere Kanat Profili (70.1mm, 1.6mm)', nameEn: 'Wide Window Sash (70.1mm, 1.6mm)' },
+  { code: 'AT64V05', weight: 1.801, type: 'sash', nameTr: 'Pencere Kanat Profili (80mm, 1.8mm)', nameEn: 'Window Sash Profile (80mm, 1.8mm)' },
+  { code: 'AT64V22', weight: 1.795, type: 'sash', nameTr: 'Pencere Kanat Profili (80mm, 1.8mm)', nameEn: 'Window Sash Profile (80mm, 1.8mm)' },
+  { code: 'AT64V20', weight: 1.917, type: 'sash', nameTr: 'Pencere Kanat Profili (80.4mm, 2.0mm)', nameEn: 'Window Sash Profile (80.4mm, 2.0mm)' },
+  { code: 'AT64V21', weight: 1.584, type: 'sash', nameTr: 'Düz Pencere Kanat Profili (66.8mm, 2.0mm)', nameEn: 'Slim Window Sash (66.8mm, 2.0mm)' },
+  { code: 'AT64V24', weight: 2.026, type: 'sash', nameTr: 'Geniş Pencere Kanat Profili (90.5mm, 1.8mm)', nameEn: 'Wide Window Sash (90.5mm, 1.8mm)' },
+  { code: 'AT64V31', weight: 1.704, type: 'sash', nameTr: 'Pencere Kanat Profili - Contalı (59.6mm, 1.6mm)', nameEn: 'Gasketed Window Sash (59.6mm, 1.6mm)' },
+  { code: 'AT64V32', weight: 1.804, type: 'sash', nameTr: 'Pencere Kanat Profili - Contalı (80mm, 1.8mm)', nameEn: 'Gasketed Window Sash (80mm, 1.8mm)' },
+  { code: 'AT64V33', weight: 1.922, type: 'sash', nameTr: 'Pencere Kanat Profili - Contalı (80.4mm, 2.0mm)', nameEn: 'Gasketed Window Sash (80.4mm, 2.0mm)' },
+  { code: 'AT64V13', weight: 1.765, type: 'sash', nameTr: 'PVC Aksesuar Uyumlu Kanat (59.6mm, 1.6mm)', nameEn: 'PVC-Hardware Sash (59.6mm, 1.6mm)' },
+  { code: 'AT64V34', weight: 2.028, type: 'sash', nameTr: 'PVC Aksesuar Uyumlu Kanat (60.4mm, 2.0mm)', nameEn: 'PVC-Hardware Sash (60.4mm, 2.0mm)' },
+  { code: 'AT64V14', weight: 2.328, type: 'sash', nameTr: 'PVC Aksesuar Uyumlu Yüksek Kanat (90mm, 1.6mm)', nameEn: 'PVC-Hardware Deep Sash (90mm, 1.6mm)' },
+  { code: 'AT64V15', weight: 2.570, type: 'sash', nameTr: 'PVC Aksesuar Uyumlu Kapı Kanadı (112.4mm, 1.6mm)', nameEn: 'PVC-Hardware Door Sash (112.4mm, 1.6mm)' },
+  { code: 'AT64V04', weight: 2.560, type: 'sash', nameTr: 'Kapı Kanat Profili (110mm, 2.0mm)', nameEn: 'Door Sash Profile (110mm, 2.0mm)' },
+  { code: 'AT64V10', weight: 2.506, type: 'sash', nameTr: 'Dışa Açılır Kapı Kanat Profili (110mm, 2.0mm)', nameEn: 'Outward Door Sash (110mm, 2.0mm)' },
+  { code: 'AT64V06', weight: 2.846, type: 'sash', nameTr: 'Ağır Tip Kapı Kanat Profili (115mm, 2.0mm)', nameEn: 'Heavy Door Sash (115mm, 2.0mm)' },
+  { code: 'AT64V19', weight: 2.625, type: 'sash', nameTr: 'Ağır Tip Kapı Kanat Profili (115mm, 1.8mm)', nameEn: 'Heavy Door Sash (115mm, 1.8mm)' },
+
+  // Mullion Profiles (Orta Kayıt) - 22 adet
+  { code: 'AT64M01', weight: 1.460, type: 'mullion', nameTr: 'Orta Kayıt Profili (65mm, 1.9mm)', nameEn: 'Mullion Profile (65mm, 1.9mm)' },
+  { code: 'AT64M12', weight: 1.247, type: 'mullion', nameTr: 'Ekonomik Orta Kayıt Profili (64mm, 1.5mm)', nameEn: 'Slim Mullion Profile (64mm, 1.5mm)' },
+  { code: 'AT64M02', weight: 1.797, type: 'mullion', nameTr: 'Geniş Orta Kayıt Profili (80mm, 2.0mm)', nameEn: 'Wide Mullion Profile (80mm, 2.0mm)' },
+  { code: 'AT64M13', weight: 1.596, type: 'mullion', nameTr: 'Ekonomik Geniş Orta Kayıt (79.2mm, 1.6mm)', nameEn: 'Wide Slim Mullion (79.2mm, 1.6mm)' },
+  { code: 'AT64M09', weight: 1.891, type: 'mullion', nameTr: 'Vidalı Orta Kayıt Profili (80mm, 2.0mm)', nameEn: 'Screw-Channel Mullion (80mm, 2.0mm)' },
+  { code: 'AT64M03', weight: 2.255, type: 'mullion', nameTr: 'Ağır Orta Kayıt Profili (100mm, 2.0mm)', nameEn: 'Heavy Mullion Profile (100mm, 2.0mm)' },
+  { code: 'AT64M04', weight: 3.012, type: 'mullion', nameTr: 'Ekstra Geniş Orta Kayıt (135mm, 2.0mm)', nameEn: 'Extra Wide Mullion (135mm, 2.0mm)' },
+  { code: 'AT64M05', weight: 2.461, type: 'mullion', nameTr: 'Takviyeli Oval Orta Kayıt (80×150mm)', nameEn: 'Reinforced Aero Mullion (80×150mm)' },
+  { code: 'AT64M10', weight: 2.067, type: 'mullion', nameTr: 'Takviyeli Orta Kayıt (65×99mm)', nameEn: 'Reinforced Mullion (65×99mm)' },
+  { code: 'AT64M11', weight: 4.380, type: 'mullion', nameTr: 'Ağır Kutu Takviyeli Orta Kayıt (80×179mm)', nameEn: 'Heavy Box Reinforced Mullion (80×179mm)' },
+  { code: 'AT64M18', weight: 2.523, type: 'mullion', nameTr: 'Kutu Takviyeli Orta Kayıt (80×114mm)', nameEn: 'Box Reinforced Mullion (80×114mm)' },
+  { code: 'AT64M19', weight: 3.332, type: 'mullion', nameTr: 'Derin Kutu Takviyeli Orta Kayıt (80×174mm)', nameEn: 'Deep Box Reinforced Mullion (80×174mm)' },
+  { code: 'AT64M20', weight: 2.425, type: 'mullion', nameTr: 'Kutu Takviyeli Orta Kayıt (80×104mm)', nameEn: 'Box Reinforced Mullion (80×104mm)' },
+  { code: 'AT64M21', weight: 3.753, type: 'mullion', nameTr: 'Derin Kutu Takviyeli Orta Kayıt (80×204mm)', nameEn: 'Deep Box Reinforced Mullion (80×204mm)' },
+  { code: 'AT64M22', weight: 2.486, type: 'mullion', nameTr: 'Kutu Takviyeli Orta Kayıt (80×110mm)', nameEn: 'Box Reinforced Mullion (80×110mm)' },
+  { code: 'AT64M23', weight: 3.136, type: 'mullion', nameTr: 'Derin Kutu Takviyeli Orta Kayıt (80×170mm)', nameEn: 'Deep Box Reinforced Mullion (80×170mm)' },
+  { code: 'AT64M26', weight: 2.583, type: 'mullion', nameTr: 'Ön Takviyeli Orta Kayıt (80×89mm)', nameEn: 'Front Reinforced Mullion (80×89mm)' },
+  { code: 'AT64M33', weight: 2.615, type: 'mullion', nameTr: 'Arka Takviyeli Orta Kayıt (80×114mm)', nameEn: 'Rear Reinforced Mullion (80×114mm)' },
+  { code: 'AT64M34', weight: 2.489, type: 'mullion', nameTr: 'Ön Takviyeli Orta Kayıt (80×89mm)', nameEn: 'Front Reinforced Mullion (80×89mm)' },
+  { code: 'AT64M35', weight: 2.888, type: 'mullion', nameTr: 'Arka Takviyeli Orta Kayıt (80×124mm)', nameEn: 'Rear Reinforced Mullion (80×124mm)' },
+  { code: 'AT64M36', weight: 3.128, type: 'mullion', nameTr: 'Derin Kutu Takviyeli Orta Kayıt (80×144mm)', nameEn: 'Deep Box Reinforced Mullion (80×144mm)' },
+  { code: 'AT64M37', weight: 3.043, type: 'mullion', nameTr: 'Ekstra Derin Takviyeli Orta Kayıt (80×159mm)', nameEn: 'Extra Deep Reinforced Mullion (80×159mm)' }
+];
+
+export const ASAS_RWT75_CATALOG: CatalogProfileItem[] = [
+  // Frame Profiles (Kasa) - 5 adet
+  { code: 'AMT75F02', weight: 1.482, type: 'frame', nameTr: 'Kasa Profili (60.9mm, 1.4mm)', nameEn: 'Frame Profile (60.9mm, 1.4mm)' },
+  { code: 'AMT75F03', weight: 1.774, type: 'frame', nameTr: 'Kasa Profili (62.1mm, 2.0mm)', nameEn: 'Frame Profile (62.1mm, 2.0mm)' },
+  { code: 'AMT75F05', weight: 2.078, type: 'frame', nameTr: 'Pervazlı Kasa Profili (62.1+50mm, 2.0mm)', nameEn: 'Flanged Frame Profile (62.1+50mm, 2.0mm)' },
+  { code: 'AMT75F08', weight: 2.235, type: 'frame', nameTr: 'Yüksek Yalıtımlı Kasa Profili (84.1mm, 2.0mm)', nameEn: 'High Insulation Frame (84.1mm, 2.0mm)' },
+  { code: 'AMT75F09', weight: 2.584, type: 'frame', nameTr: 'Geniş Kasa Profili (100.1mm)', nameEn: 'Wide Frame Profile (100.1mm)' },
+
+  // Sash Profiles (Kanat) - 8 adet
+  { code: 'AMT75V02', weight: 1.673, type: 'sash', nameTr: 'Pencere Kanat Profili (78.3mm, 1.4mm)', nameEn: 'Window Sash Profile (78.3mm, 1.4mm)' },
+  { code: 'AMT75V03', weight: 1.879, type: 'sash', nameTr: 'Geniş Pencere Kanat Profili (91mm, 1.4mm)', nameEn: 'Wide Window Sash (91mm, 1.4mm)' },
+  { code: 'AMT75V04', weight: 2.022, type: 'sash', nameTr: 'Pencere Kanat Profili (79.5mm, 2.0mm)', nameEn: 'Window Sash Profile (79.5mm, 2.0mm)' },
+  { code: 'AMT75V05', weight: 2.094, type: 'sash', nameTr: 'PVC Aksesuar Uyumlu Kanat (79.5mm, 2.0mm)', nameEn: 'PVC-Hardware Sash (79.5mm, 2.0mm)' },
+  { code: 'AMT75V08', weight: 1.882, type: 'sash', nameTr: 'Yüksek Yalıtımlı Pencere Kanadı (86mm, 1.6mm)', nameEn: 'High Insulation Window Sash (86mm, 1.6mm)' },
+  { code: 'AMT75V11', weight: 2.759, type: 'sash', nameTr: 'Ağır Pencere / Kapı Kanadı (114.5mm)', nameEn: 'Heavy Window / Door Sash (114.5mm)' },
+  { code: 'AMT75DV05', weight: 2.556, type: 'sash', nameTr: 'İçe Açılım Kapı Kanadı (100.5mm, 2.0mm)', nameEn: 'Inward Opening Door Sash (100.5mm, 2.0mm)' },
+  { code: 'AMT75DV06', weight: 2.509, type: 'sash', nameTr: 'Dışa Açılım Kapı Kanadı (99mm, 2.0mm)', nameEn: 'Outward Opening Door Sash (99mm, 2.0mm)' },
+
+  // Mullion Profiles (Orta Kayıt) - 7 adet
+  { code: 'AMT75M02', weight: 1.609, type: 'mullion', nameTr: 'Orta Kayıt Profili (84.9mm, 1.4mm)', nameEn: 'Mullion Profile (84.9mm, 1.4mm)' },
+  { code: 'AMT75M04', weight: 1.508, type: 'mullion', nameTr: 'Dar Orta Kayıt Profili (73.8mm, 1.4mm)', nameEn: 'Slim Mullion Profile (73.8mm, 1.4mm)' },
+  { code: 'AMT75M05', weight: 1.708, type: 'mullion', nameTr: 'Geniş Orta Kayıt Profili (84.9mm, 1.4mm)', nameEn: 'Wide Mullion Profile (84.9mm, 1.4mm)' },
+  { code: 'AMT75M06', weight: 1.942, type: 'mullion', nameTr: 'Ağır Orta Kayıt Profili (86.1mm, 2.0mm)', nameEn: 'Heavy Mullion Profile (86.1mm, 2.0mm)' },
+  { code: 'AMT75M08', weight: 2.729, type: 'mullion', nameTr: 'Kutu Takviyeli Orta Kayıt (86.1mm, 2.0mm)', nameEn: 'Box Reinforced Mullion (86.1mm, 2.0mm)' },
+  { code: 'AMT75M09', weight: 1.853, type: 'mullion', nameTr: 'Ekstra Geniş Orta Kayıt (97.6mm, 1.4mm)', nameEn: 'Extra Wide Mullion (97.6mm, 1.4mm)' },
+  { code: 'AMT75M11', weight: 2.405, type: 'mullion', nameTr: 'Yüksek Yalıtımlı Orta Kayıt (108.2mm)', nameEn: 'High Insulation Mullion (108.2mm)' }
 ];

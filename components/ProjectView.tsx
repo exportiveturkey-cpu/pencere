@@ -59,6 +59,14 @@ export const getSystemForUnit = (unit: { system?: string; selectedFrameProfile?:
       const found64T = systems.find(s => s.id === 'kurt-ktr-64t' || s.id.includes('64t') || s.name.toUpperCase().includes('64T'));
       if (found64T) return found64T;
     }
+    if (code.startsWith('AT64') || code.startsWith('RWT64')) {
+      const foundRwt64 = systems.find(s => s.id === 'asas-rwt-64' || s.id.includes('rwt-64') || s.name.toUpperCase().includes('RWT 64'));
+      if (foundRwt64) return foundRwt64;
+    }
+    if (code.startsWith('AMT75') || code.startsWith('RWT75')) {
+      const foundRwt75 = systems.find(s => s.id === 'asas-rwt-75' || s.id.includes('rwt-75') || s.name.toUpperCase().includes('RWT 75'));
+      if (foundRwt75) return foundRwt75;
+    }
     if (code.startsWith('70T')) {
       const found70T = systems.find(s => s.id === 'kurt-70t-th' || s.id.includes('70t') || s.name.toUpperCase().includes('70T'));
       if (found70T) return found70T;

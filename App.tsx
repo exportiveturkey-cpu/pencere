@@ -167,7 +167,7 @@ const App: React.FC = () => {
 
       let finalSystems: ProfileSystem[] = [];
       if (cloudSystems && cloudSystems.length > 0) {
-        const oldIds = ['kurt-l60', 'kurt-50ls'];
+        const oldIds = ['kurt-l60', 'kurt-50ls', 'asas-rs-56', 'asas-rne-55'];
         const oldPrefixes = ['asas-', 'saray-', 'cuha-', 'akpa-'];
         const isOld = (id: string) => oldIds.includes(id) || oldPrefixes.some(pref => id.startsWith(pref));
         
