@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Unit, ProfileSystem, Language, ProfileBarConfig } from '../types';
-import { calculateProjectOptimization, SystemOptimization, CutPieceDetail, OptimizedBar } from '../services/optimizationService';
-import { t } from '../translations';
-import { Printer, Filter, Scissors, Settings2, Info, ChevronRight, Check } from 'lucide-react';
+import { calculateProjectOptimization, CutPieceDetail, OptimizedBar } from '../services/optimizationService';
+import { KURTOGLU_70T_CATALOG, KURTOGLU_51LS_CATALOG, KURTOGLU_KTR64T_CATALOG, KURTOGLU_58T_CATALOG, ASAS_RWT64_CATALOG, ASAS_RWT75_CATALOG } from '../constants';
+import { ProfilePartThumb } from './ProfilePartThumb';
+import { Printer, Filter, Scissors } from 'lucide-react';
 
 interface WorkshopSawReportProps {
   units: Unit[];
@@ -13,11 +14,38 @@ interface WorkshopSawReportProps {
   profileBarLengths?: Record<string, number | ProfileBarConfig>;
 }
 
+const ALL_CATALOGS = [
+  ...KURTOGLU_58T_CATALOG,
+  ...KURTOGLU_KTR64T_CATALOG,
+  ...KURTOGLU_70T_CATALOG,
+  ...KURTOGLU_51LS_CATALOG,
+  ...ASAS_RWT64_CATALOG,
+  ...ASAS_RWT75_CATALOG,
+];
+
+const translateProfileName = (label: string, code: string, lang: Language) => {
+  const catMatch = ALL_CATALOGS.find(c => c.code === code);
+  if (catMatch) return lang === 'tr' ? catMatch.nameTr : catMatch.nameEn;
+  const low = label.toLowerCase();
+  if (lang === 'tr') {
+    if (low.includes('kemerli')) return 'Kasa Profili, Bükümlü';
+    if (low.includes('frame')) return 'Kasa Profili';
+    if (low.includes('sash')) return 'Kanat Profili';
+    if (low.includes('mullion')) return 'Dikey Orta Kayıt';
+    if (low.includes('transom')) return 'Yatay Orta Kayıt';
+    if (low.includes('bead')) return 'Cam Çıtası';
+  }
+  return label;
+};
+
+const fmtNum = (val: number, decimals = 1) =>
+  val.toLocaleString('tr-TR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
 export const WorkshopSawReport: React.FC<WorkshopSawReportProps> = ({
   units,
   systems,
   lang,
-  projectName = 'Alumetric Projesi',
+  projectName = 'Proje',
   customBarLengthMm,
   profileBarLengths
 }) => {
@@ -29,34 +57,59 @@ export const WorkshopSawReport: React.FC<WorkshopSawReportProps> = ({
       return '';
     }
   });
-  const [sawKerfMm, setSawKerfMm] = useState<number>(5.0);
-  const [trimCutMm, setTrimCutMm] = useState<number>(0.0);
-  const [isPrintMode, setIsPrintMode] = useState<boolean>(false);
+  const [sawKerfMm, setSawKerfMm] = useState<number>(8);
+  const [trimCutMm, setTrimCutMm] = useState<number>(100);
+
+  const mergedCustomImages = useMemo(() => {
+    const merged: Record<string, string> = {};
+    try {
+      const saved = localStorage.getItem('alumetric_custom_profile_images');
+      if (saved) Object.assign(merged, JSON.parse(saved));
+    } catch {}
+    units.forEach(u => {
+      if (u.customProfileImages) Object.assign(merged, u.customProfileImages);
+    });
+    return merged;
+  }, [units]);
 
   const optimization = useMemo(
     () => calculateProjectOptimization(units, systems, customBarLengthMm, profileBarLengths),
     [units, systems, customBarLengthMm, profileBarLengths]
   );
 
-  const currentDate = useMemo(() => {
+  const { dateStr, timeStr } = useMemo(() => {
     const d = new Date();
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
-    return `${day}.${month}.${year}`;
-  }, []);
-
-  const currentTime = useMemo(() => {
-    const d = new Date();
     const hours = String(d.getHours()).padStart(2, '0');
     const mins = String(d.getMinutes()).padStart(2, '0');
-    return `${hours}:${mins}`;
+    return { dateStr: `${day}.${month}.${year}`, timeStr: `${hours}:${mins}` };
   }, []);
 
   const displayedProfiles = useMemo(() => {
     if (selectedProfileKey === 'all') return optimization;
-    return optimization.filter(o => `${o.systemId}-${o.profileCode}` === selectedProfileKey);
+    return optimization.filter(o => `${o.systemId}-${o.profileCode}${o.isArched ? '-ARCH' : ''}` === selectedProfileKey);
   }, [optimization, selectedProfileKey]);
+
+  const summaryRows = useMemo(() => {
+    return displayedProfiles.map(opt => {
+      const totalStockMm = opt.bars.reduce((s, b) => s + b.barLength, 0);
+      const totalCutMm = opt.bars.reduce((s, b) => s + b.cuts.reduce((cs, c) => cs + c, 0), 0);
+      const wasteMm = Math.max(0, totalStockMm - totalCutMm);
+      const wastePct = totalStockMm > 0 ? (wasteMm / totalStockMm) * 100 : 0;
+      const sys = systems.find(s => s.id === opt.systemId);
+      return { opt, sys, totalStockMm, totalCutMm, wasteMm, wastePct };
+    });
+  }, [displayedProfiles, systems]);
+
+  const grandSummary = useMemo(() => {
+    const totalBars = summaryRows.reduce((s, r) => s + r.opt.totalBars, 0);
+    const totalStock = summaryRows.reduce((s, r) => s + r.totalStockMm, 0);
+    const totalWaste = summaryRows.reduce((s, r) => s + r.wasteMm, 0);
+    const pct = totalStock > 0 ? (totalWaste / totalStock) * 100 : 0;
+    return { totalBars, totalStock, totalWaste, pct };
+  }, [summaryRows]);
 
   if (!units || units.length === 0 || optimization.length === 0) {
     return (
@@ -66,49 +119,37 @@ export const WorkshopSawReport: React.FC<WorkshopSawReportProps> = ({
           {lang === 'tr' ? 'Henüz optimize edilecek kesim verisi bulunmuyor.' : 'No cutting optimization data available yet.'}
         </p>
         <p className="text-xs text-slate-400 mt-1">
-          {lang === 'tr' 
-            ? 'Projeye poz ekleyip profil seçimi yaptığınızda atölye kesim planı otomatik üretilir.' 
+          {lang === 'tr'
+            ? 'Projeye poz ekleyip profil seçimi yaptığınızda atölye kesim planı otomatik üretilir.'
             : 'Add units and choose profiles to automatically generate the workshop cutting plan.'}
         </p>
       </div>
     );
   }
 
-  // Format angle string e.g. "V - V", "I - V", "V - I", "I - I"
-  const formatCutSymbol = (left: number, right: number) => {
-    const lSym = left === 45 ? 'V' : 'I';
-    const rSym = right === 45 ? 'V' : 'I';
-    return `${lSym} - ${rSym}`;
-  };
-
-  const handlePrint = () => {
-    window.print();
-  };
+  const totalPages = displayedProfiles.length + 1; // +1 for summary page
 
   return (
     <div className="space-y-6">
-      {/* On-screen Controls & Toolbar (Hidden during Print) */}
+      {/* On-screen Toolbar (Hidden during Print) */}
       <div className="bg-slate-900 border border-slate-700/80 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-wrap items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400 shadow-inner">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 shadow-inner">
             <Scissors size={20} />
           </div>
           <div>
             <h2 className="text-base font-black text-white flex items-center gap-2">
-              {lang === 'tr' ? 'Atölye Manuel Testere Kesim Planı' : 'Workshop Manual Saw Cutting Plan'}
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                {lang === 'tr' ? 'Endüstri Standardı' : 'Industry Standard'}
-              </span>
+              {lang === 'tr' ? 'Kesim Optimizasyonu (Atölye Testere Planı)' : 'Cutting Optimization (Workshop Saw Plan)'}
             </h2>
             <p className="text-xs text-slate-400">
               {lang === 'tr'
-                ? 'Manuel çift kafa ve tek kafa açı ayarlı testere operatörleri için birebir kesim şeması ve fire tablosu.'
-                : 'Direct cutting diagram and waste table for manual double-head and single-head saw operators.'}
+                ? 'Profil kesit görselli, 45°/90° açılı çubuk şemalı, parça sıra numaralı ve özet sayfalı A4 çıktı.'
+                : 'A4 cutting plan with profile drawings, 45°/90° angled bar diagrams, sequence numbers, and summary sheet.'}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Profile Filter */}
           <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-300">
             <Filter size={14} className="text-slate-400" />
@@ -120,12 +161,45 @@ export const WorkshopSawReport: React.FC<WorkshopSawReportProps> = ({
               <option value="all" className="bg-slate-900 text-white">
                 {lang === 'tr' ? `Tüm Profiller (${optimization.length})` : `All Profiles (${optimization.length})`}
               </option>
-              {optimization.map(opt => (
-                <option key={`${opt.systemId}-${opt.profileCode}`} value={`${opt.systemId}-${opt.profileCode}`} className="bg-slate-900 text-white">
-                  {opt.profileCode} - {opt.profileLabel} ({opt.totalBars} {lang === 'tr' ? 'Boy' : 'Bars'})
-                </option>
-              ))}
+              {optimization.map(opt => {
+                const key = `${opt.systemId}-${opt.profileCode}${opt.isArched ? '-ARCH' : ''}`;
+                return (
+                  <option key={key} value={key} className="bg-slate-900 text-white">
+                    {opt.profileCode}{opt.isArched ? ' (Bükümlü)' : ''} — {opt.totalBars} {lang === 'tr' ? 'Boy' : 'Bars'}
+                  </option>
+                );
+              })}
             </select>
+          </div>
+
+          {/* Saw Kerf */}
+          <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-300">
+            <span className="text-slate-400 font-bold">{lang === 'tr' ? 'Pay:' : 'Kerf:'}</span>
+            <input
+              type="number"
+              min={0}
+              max={20}
+              step={0.5}
+              value={sawKerfMm}
+              onChange={(e) => setSawKerfMm(Math.max(0, Number(e.target.value) || 0))}
+              className="bg-transparent text-white font-mono font-bold w-10 text-center focus:outline-none"
+            />
+            <span className="text-slate-500">mm</span>
+          </div>
+
+          {/* Trim Cut */}
+          <div className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-300">
+            <span className="text-slate-400 font-bold">{lang === 'tr' ? 'Baş/Son:' : 'Trim:'}</span>
+            <input
+              type="number"
+              min={0}
+              max={300}
+              step={10}
+              value={trimCutMm}
+              onChange={(e) => setTrimCutMm(Math.max(0, Number(e.target.value) || 0))}
+              className="bg-transparent text-white font-mono font-bold w-12 text-center focus:outline-none"
+            />
+            <span className="text-slate-500">mm</span>
           </div>
 
           {/* Responsible Person Input */}
@@ -137,228 +211,303 @@ export const WorkshopSawReport: React.FC<WorkshopSawReportProps> = ({
               onChange={(e) => {
                 const val = e.target.value;
                 setOperatorName(val);
-                try {
-                  localStorage.setItem('alumetric_saw_operator', val);
-                } catch {}
+                try { localStorage.setItem('alumetric_saw_operator', val); } catch {}
               }}
-              placeholder={lang === 'tr' ? "Operatör / Sorumlu" : "Operator / Responsible"}
-              className="bg-transparent text-white font-medium focus:outline-none w-32"
+              placeholder={lang === 'tr' ? 'Ad Soyad' : 'Name'}
+              className="bg-transparent text-white font-medium focus:outline-none w-28"
             />
           </div>
 
           {/* Print Button */}
           <button
-            onClick={handlePrint}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-blue-500/20 transition-all border border-blue-400/30"
+            onClick={() => window.print()}
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-lg shadow-emerald-500/20 transition-all border border-emerald-400/30"
           >
             <Printer size={16} />
-            {lang === 'tr' ? 'Yazdır / PDF Kaydet' : 'Print / Save PDF'}
+            {lang === 'tr' ? 'PDF Kaydet / Yazdır' : 'Save PDF / Print'}
           </button>
         </div>
       </div>
 
-      {/* Pages Container - Styled cleanly for screen and optimized for standard A4 printing */}
+      {/* LogiKal-style Pages */}
       <div className="space-y-8 print:space-y-0 print:m-0 print:p-0">
-        {displayedProfiles.map((opt, pageIdx) => {
-          const totalProfileCuts = opt.allCutPieces || opt.bars.flatMap(b => b.cutPieces || []);
-          
-          // Calculate total waste in mm
-          const totalStockLengthMm = opt.bars.reduce((sum, b) => sum + b.barLength, 0);
-          const totalCutLengthMm = opt.bars.reduce((sum, b) => sum + b.cuts.reduce((s, c) => s + c, 0), 0);
-          const totalWasteMm = Math.max(0, totalStockLengthMm - totalCutLengthMm);
-          const wastePercent = totalStockLengthMm > 0 ? (totalWasteMm / totalStockLengthMm) * 100 : 0;
-
-          // Deduce profile height/width estimate for specs box
-          const isFrame = opt.profileLabel.toLowerCase().includes('kasa') || opt.profileLabel.toLowerCase().includes('frame');
-          const isSash = opt.profileLabel.toLowerCase().includes('kanat') || opt.profileLabel.toLowerCase().includes('sash');
-          const isBead = opt.profileLabel.toLowerCase().includes('çıta') || opt.profileLabel.toLowerCase().includes('bead');
-          const profileHeightMm = isFrame ? 55.0 : (isSash ? 75.0 : (isBead ? 22.0 : 42.5));
-
-          // Group cut list for the summary table (like in the standard workshop report)
-          const sortedPieces = [...totalProfileCuts].sort((a, b) => {
-            if (a.length !== b.length) return a.length - b.length;
-            return a.unitName.localeCompare(b.unitName);
-          });
+        {summaryRows.map(({ opt, sys, wasteMm, wastePct }, pageIdx) => {
+          const desc = translateProfileName(opt.profileLabel, opt.profileCode, lang);
+          const isFrame = opt.profileLabel.toLowerCase().includes('frame') || opt.profileLabel.toLowerCase().includes('kasa');
+          const isSash = opt.profileLabel.toLowerCase().includes('sash') || opt.profileLabel.toLowerCase().includes('kanat');
+          const isBead = opt.profileLabel.toLowerCase().includes('bead') || opt.profileLabel.toLowerCase().includes('çıta');
+          const estHeight = isFrame ? 58.4 : isSash ? 76.0 : isBead ? 26.7 : 80.6;
+          const estWidth = isFrame ? (sys?.frameWidth || 58.4) : isSash ? 66.4 : isBead ? 19.1 : 58.4;
 
           return (
             <div
-              key={`${opt.systemId}-${opt.profileCode}-${pageIdx}`}
-              className="bg-white text-black p-6 sm:p-8 rounded-2xl shadow-xl font-mono text-[13px] border border-slate-300 print:border-none print:shadow-none print:rounded-none print:p-4 print:page-break-after-always print:m-0"
-              style={{ minHeight: '297mm' }}
+              key={`${opt.systemId}-${opt.profileCode}-${opt.isArched ? 'arch' : 'str'}-${pageIdx}`}
+              className="bg-white text-slate-900 p-5 sm:p-7 rounded-2xl shadow-xl border border-slate-300 print:border-none print:shadow-none print:rounded-none print:p-3 print:m-0 print:break-after-page font-sans text-[12px]"
             >
-              {/* 1. Header Section */}
-              <div className="border-b-2 border-black pb-3 mb-4">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-black uppercase">
-                      {lang === 'tr' ? 'Kesim Optimizasyonu' : 'Cutting Optimization'}
-                    </h1>
-                    <div className="mt-1 text-xs">
-                      <span className="font-bold">{lang === 'tr' ? 'Sorumlu Kişi:' : 'Responsible:'}</span> {operatorName.trim() || (lang === 'tr' ? 'Belirtilmedi' : 'Not Specified')}
-                    </div>
-                  </div>
-
-                  <div className="text-right text-xs space-y-0.5">
-                    <div><span className="font-bold">{lang === 'tr' ? 'Sayfa' : 'Page'}</span> : {pageIdx + 1} / {displayedProfiles.length}</div>
-                    <div><span className="font-bold">{lang === 'tr' ? 'Tarih' : 'Date'}</span> : {currentDate}</div>
-                    <div><span className="font-bold">{lang === 'tr' ? 'Saat' : 'Time'}</span> : {currentTime}</div>
-                    <div className="truncate max-w-[280px]">
-                      <span className="font-bold">{lang === 'tr' ? 'Proje Adı' : 'Project Name'}</span> : {projectName}
-                    </div>
-                    <div className="text-[10px] text-gray-600">
-                      <span className="font-bold">{lang === 'tr' ? 'Sistem' : 'System'}</span> : {opt.systemName}
-                    </div>
+              {/* Page Header */}
+              <div className="flex justify-between items-start border-b-2 border-slate-900 pb-2.5 mb-3">
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
+                    {lang === 'tr' ? 'Kesim Optimizasyonu' : 'Cutting Optimization'}
+                  </h1>
+                  <div className="text-xs text-slate-700 mt-0.5">
+                    <span className="font-bold">{lang === 'tr' ? 'Sorumlu Kişi:' : 'Responsible:'}</span>{' '}
+                    {operatorName.trim() || (lang === 'tr' ? 'Belirtilmedi' : 'Not Specified')}
                   </div>
                 </div>
-
-                <div className="mt-3 text-[11px] italic text-gray-800 border-t border-gray-300 pt-1.5">
-                  {lang === 'tr'
-                    ? 'Kesim ve açı bilgisi Çıktı Dosyası olmadan testere ayarlarına uygun.'
-                    : 'Cutting and angle specifications conform to saw calibration without external output file.'}
+                <div className="text-right text-xs space-y-0.5">
+                  <div><span className="font-bold">{lang === 'tr' ? 'Tarih:' : 'Date:'}</span> {dateStr} / {timeStr}</div>
+                  <div><span className="font-bold">{lang === 'tr' ? 'Proje:' : 'Project:'}</span> {projectName}</div>
+                  <div className="text-[11px] text-slate-600">{opt.systemName}</div>
                 </div>
               </div>
 
-              {/* 2. Middle Section: Cuts Table (Left) + Profile Specs Box (Right) */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-6 mb-6 pb-4 border-b border-gray-300">
-                {/* Left: Cuts Summary Table */}
-                <div className="md:col-span-7">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="border-b border-black text-[11px]">
-                        <th className="py-1 pr-2 font-bold w-12">{lang === 'tr' ? 'Adet' : 'Qty'}</th>
-                        <th className="py-1 px-2 font-bold text-right">{lang === 'tr' ? 'Kes.Uznlğu' : 'Cut Len'}</th>
-                        <th className="py-1 px-2 font-bold text-right">{lang === 'tr' ? 'Uzunluk' : 'Length'}</th>
-                        <th className="py-1 px-3 font-bold text-center">{lang === 'tr' ? 'Kesim' : 'Cut'}</th>
-                        <th className="py-1 pl-2 font-bold">{lang === 'tr' ? 'Ünite Num.' : 'Unit No.'}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200">
-                      {sortedPieces.map((piece, pIdx) => (
-                        <tr key={piece.id || pIdx} className="hover:bg-gray-50">
-                          <td className="py-1 pr-2">1 x</td>
-                          <td className="py-1 px-2 text-right font-bold">
-                            {piece.length.toFixed(1).replace('.', ',')}
-                          </td>
-                          <td className="py-1 px-2 text-right text-gray-700">
-                            {piece.length.toFixed(1).replace('.', ',')}
-                          </td>
-                          <td className="py-1 px-3 text-center font-bold tracking-wider">
-                            {formatCutSymbol(piece.angleLeft, piece.angleRight)}
-                          </td>
-                          <td className="py-1 pl-2 font-semibold">
-                            {piece.unitName}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Right: Profile Specifications Box */}
-                <div className="md:col-span-5 bg-gray-50 p-3 rounded border border-gray-300 text-xs space-y-1 self-start">
-                  <div className="flex justify-between">
-                    <span className="font-bold">{lang === 'tr' ? 'Numara:' : 'Number:'}</span>
-                    <span className="font-semibold">{opt.profileCode}</span>
+              {/* Profile Header Card (LogiKal box with cross-section drawing) */}
+              <div className="border border-slate-800 rounded-sm overflow-hidden mb-3">
+                <div className="flex flex-wrap items-center gap-4 p-2.5 bg-slate-50 border-b border-slate-400">
+                  <ProfilePartThumb
+                    code={opt.profileCode}
+                    label={desc}
+                    system={sys}
+                    customImagesMap={mergedCustomImages}
+                    size="lg"
+                  />
+                  <div className="min-w-[180px]">
+                    <div className="text-sm font-black font-mono text-slate-900">
+                      {opt.profileCode}
+                      {opt.isArched && (
+                        <span className="ml-2 text-[10px] font-sans font-bold px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 rounded">
+                          {lang === 'tr' ? 'Bükümlü' : 'Arched'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-bold text-slate-800 mt-0.5">
+                      {opt.totalBars} {lang === 'tr' ? 'Adt.' : 'Bars'} @ {Math.round(opt.barLength).toLocaleString('tr-TR')} mm
+                    </div>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">{lang === 'tr' ? 'Renk:' : 'Color:'}</span>
-                    <span className="truncate max-w-[160px]">{opt.profileColor || (lang === 'tr' ? 'RAL 7016 Antrasit' : 'RAL 7016 Anthracite')}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">{lang === 'tr' ? 'Adı:' : 'Name:'}</span>
-                    <span className="font-semibold truncate max-w-[160px]">{opt.profileLabel}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">{lang === 'tr' ? 'Başl./Bitş ölçüsü' : 'Trim Cut'}</span>
-                    <span>= {trimCutMm.toFixed(1).replace('.', ',')} mm</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">{lang === 'tr' ? 'Testere ağzı' : 'Blade Kerf'}</span>
-                    <span>= {sawKerfMm.toFixed(1).replace('.', ',')} mm</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">{lang === 'tr' ? 'Artan Uzunluk' : 'Offcut Waste'}</span>
-                    <span>{lang === 'tr' ? '= Yok' : '= None'}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">{lang === 'tr' ? 'Profil Uzunluğu' : 'Profile Length'}</span>
-                    <span>= {opt.barLength.toFixed(1).replace('.', ',')} mm</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="font-bold">{lang === 'tr' ? 'Profil Yüksekliği' : 'Profile Height'}</span>
-                    <span>= {profileHeightMm.toFixed(1).replace('.', ',')} mm</span>
+                  <div className="flex-1 min-w-[200px] text-[11px] space-y-0.5">
+                    <div className="font-bold text-slate-900">{desc}</div>
+                    <div><span className="text-slate-600">{lang === 'tr' ? 'Renk:' : 'Color:'}</span> {opt.profileColor || 'RAL'}</div>
+                    <div>
+                      <span className="text-slate-600">{lang === 'tr' ? 'Genişlik:' : 'Width:'}</span> {fmtNum(estWidth, 1)} mm /{' '}
+                      <span className="text-slate-600">{lang === 'tr' ? 'Yükseklik:' : 'Height:'}</span> {fmtNum(estHeight, 1)} mm
+                    </div>
+                    <div className="font-semibold text-slate-900">
+                      {lang === 'tr' ? 'Fire:' : 'Waste:'} {Math.round(wasteMm).toLocaleString('tr-TR')} mm = {fmtNum(wastePct, 1)} %
+                      <span className="text-[10px] font-normal text-slate-600 ml-1">
+                        ({lang === 'tr' ? 'Artan Uzunluklar Dahil' : 'Incl. Offcuts'})
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* 3. Graphical Saw Bar Diagram Section */}
-              <div className="space-y-4 mb-6">
-                {opt.bars.map((bar, barIdx) => {
-                  const pieces = bar.cutPieces || [];
-                  const barLen = bar.barLength;
-                  const remaining = Math.max(0, bar.remaining);
+                {/* Machine Parameters Strip */}
+                <div className="flex flex-wrap justify-between gap-2 px-3 py-1 text-[10px] font-bold bg-white border-b border-slate-800 text-slate-700">
+                  <span>{lang === 'tr' ? 'Kulla. Artan Uzunluk: 0 mm' : 'Used Offcut: 0 mm'}</span>
+                  <span>{lang === 'tr' ? `Testere Payı: ${sawKerfMm} mm` : `Saw Kerf: ${sawKerfMm} mm`}</span>
+                  <span>{lang === 'tr' ? `Başlangıç bitiş miktarı: ${trimCutMm} mm` : `Start/End Trim: ${trimCutMm} mm`}</span>
+                </div>
 
-                  return (
-                    <div key={`bar-${barIdx}`} className="flex items-center gap-2 sm:gap-3 py-1 avoid-break">
-                      {/* Left: Bar index and cross-section icon with feed arrow */}
-                      <div className="flex items-center gap-1.5 w-16 sm:w-20 shrink-0 text-xs font-bold text-gray-800">
-                        <span>{barIdx + 1})</span>
-                        <span>1x</span>
-                        <div className="flex items-center gap-0.5 ml-1">
-                          {/* Profile cross section shape symbol */}
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-gray-800">
-                            <rect x="3" y="3" width="18" height="18" rx="1" />
-                            <path d="M7 3v18M17 3v18" strokeDasharray="2 2" />
-                          </svg>
-                          <span className="text-[10px]">⇨</span>
+                {/* Table Column Header */}
+                <div className="grid grid-cols-12 bg-slate-200 border-b border-slate-800 text-[10px] font-black text-slate-900 px-2 py-1">
+                  <div className="col-span-1">{lang === 'tr' ? 'Adet' : 'Qty'}</div>
+                  <div className="col-span-2">{lang === 'tr' ? 'Oryantasyon' : 'Orientation'}</div>
+                  <div className="col-span-3 text-right pr-3">{lang === 'tr' ? 'Kesim Uzunluğu' : 'Cut Length'}</div>
+                  <div className="col-span-2 text-right pr-3">{lang === 'tr' ? 'Uzunluk' : 'Length'}</div>
+                  <div className="col-span-2 text-center">{lang === 'tr' ? 'Kesit' : 'Angle'}</div>
+                  <div className="col-span-2">{lang === 'tr' ? 'Ünite' : 'Unit'}</div>
+                </div>
+
+                {/* Bars List (Diagram + Exact Detail Rows per bar) */}
+                <div className="divide-y divide-slate-800">
+                  {opt.bars.map((bar, barIdx) => {
+                    const pieces = bar.cutPieces && bar.cutPieces.length > 0
+                      ? bar.cutPieces
+                      : bar.cuts.map((len, idx) => ({
+                          id: `c-${barIdx}-${idx}`,
+                          length: len,
+                          label: desc,
+                          unitName: `P${idx + 1}`,
+                          angleLeft: 45,
+                          angleRight: 45,
+                          pieceNumber: idx + 1,
+                        } as CutPieceDetail));
+
+                    // Group identical rows within this bar (matching LogiKal table rows)
+                    const groupedRows: {
+                      qty: number;
+                      orientation: string;
+                      length: number;
+                      angleLeft: number;
+                      angleRight: number;
+                      unitName: string;
+                    }[] = [];
+                    pieces.forEach(p => {
+                      const ori = p.orientation || '-';
+                      const existing = groupedRows.find(
+                        g =>
+                          g.orientation === ori &&
+                          Math.abs(g.length - p.length) < 0.2 &&
+                          g.angleLeft === p.angleLeft &&
+                          g.angleRight === p.angleRight &&
+                          g.unitName === p.unitName
+                      );
+                      if (existing) existing.qty += 1;
+                      else {
+                        groupedRows.push({
+                          qty: 1,
+                          orientation: ori,
+                          length: p.length,
+                          angleLeft: p.angleLeft,
+                          angleRight: p.angleRight,
+                          unitName: p.unitName,
+                        });
+                      }
+                    });
+
+                    return (
+                      <div key={`bar-${barIdx}`} className="p-2 break-inside-avoid">
+                        {/* Visual Bar Row */}
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <div className="flex items-center gap-1 shrink-0 w-20 text-[11px] font-bold text-slate-900">
+                            <span>1 x</span>
+                            <ProfilePartThumb
+                              code={opt.profileCode}
+                              label={desc}
+                              system={sys}
+                              customImagesMap={mergedCustomImages}
+                              size="sm"
+                            />
+                            <span className="text-[11px] text-slate-700">⇨</span>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <SawBarSvg bar={bar} sawKerf={sawKerfMm} />
+                          </div>
+                        </div>
+
+                        {/* Bar Piece Table */}
+                        <div className="pl-20 sm:pl-22 text-[11px]">
+                          {groupedRows.map((row, rIdx) => (
+                            <div
+                              key={rIdx}
+                              className="grid grid-cols-12 py-0.5 border-t border-slate-200 items-center"
+                            >
+                              <div className="col-span-1 font-medium pl-1">{row.qty}</div>
+                              <div className="col-span-2 text-slate-800">{row.orientation}</div>
+                              <div className="col-span-3 text-right pr-3 font-mono font-bold text-slate-900">
+                                {fmtNum(row.length, 1)}
+                              </div>
+                              <div className="col-span-2 text-right pr-3 font-mono text-slate-700">
+                                {fmtNum(row.length, 1)}
+                              </div>
+                              <div className="col-span-2 text-center font-mono text-slate-800">
+                                {row.angleLeft}° / {row.angleRight}°
+                              </div>
+                              <div className="col-span-2 font-semibold text-slate-900 truncate">
+                                {row.unitName}
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
-
-                      {/* Middle & Right: SVG Bar Diagram with 45°/90° cut chamfers and piece tags */}
-                      <div className="flex-1 overflow-x-auto">
-                        <SawBarSvg
-                          bar={bar}
-                          barIndex={barIdx}
-                          sawKerf={sawKerfMm}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* 4. Footer Summary */}
-              <div className="border-t-2 border-black pt-3 mt-6 flex flex-wrap justify-between items-center text-xs font-bold">
-                <div className="flex items-center gap-6">
-                  <span>{opt.totalBars} {lang === 'tr' ? 'Boy' : 'Bars'}</span>
-                  <span>
-                    {lang === 'tr' ? 'Kesim firesi (kalan boylar dahil):' : 'Cutting waste (incl. remnant offcuts):'} {totalWasteMm} mm = {wastePercent.toFixed(1).replace('.', ',')} %
-                  </span>
-                </div>
-
-                <div className="text-right text-[11px] text-gray-600 font-normal">
-                  Alumetric Engineering Suite • {lang === 'tr' ? 'Atölye Kesim Tablosu' : 'Workshop Cutting Plan'}
-                </div>
+              {/* Footer */}
+              <div className="pt-2 border-t border-slate-300 flex justify-between text-[10px] text-slate-500">
+                <span>{lang === 'tr' ? 'Lütfen kesim öncesi açı ve ölçüleri kontrol ediniz.' : 'Verify angles and lengths before cutting.'}</span>
+                <span>{lang === 'tr' ? `Sayfa ${pageIdx + 1} / ${totalPages}` : `Page ${pageIdx + 1} / ${totalPages}`}</span>
               </div>
             </div>
           );
         })}
+
+        {/* Final Summary Page (Özet) */}
+        <div className="bg-white text-slate-900 p-5 sm:p-7 rounded-2xl shadow-xl border border-slate-300 print:border-none print:shadow-none print:rounded-none print:p-3 print:m-0 font-sans text-[12px] break-inside-avoid">
+          <div className="flex justify-between items-start border-b-2 border-slate-900 pb-2.5 mb-3">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
+                {lang === 'tr' ? 'Kesim Optimizasyonu — Özet' : 'Cutting Optimization — Summary'}
+              </h1>
+              <div className="text-xs text-slate-700 mt-0.5">
+                <span className="font-bold">{lang === 'tr' ? 'Sorumlu Kişi:' : 'Responsible:'}</span>{' '}
+                {operatorName.trim() || (lang === 'tr' ? 'Belirtilmedi' : 'Not Specified')}
+              </div>
+            </div>
+            <div className="text-right text-xs space-y-0.5">
+              <div><span className="font-bold">{lang === 'tr' ? 'Tarih:' : 'Date:'}</span> {dateStr} / {timeStr}</div>
+              <div><span className="font-bold">{lang === 'tr' ? 'Proje:' : 'Project:'}</span> {projectName}</div>
+            </div>
+          </div>
+
+          <table className="w-full border-collapse border border-slate-800 text-[11px]">
+            <thead>
+              <tr className="bg-slate-200 border-b border-slate-800 text-slate-900">
+                <th className="py-1.5 px-2 text-left w-14 border-r border-slate-300">{lang === 'tr' ? 'Çizim' : 'Drawing'}</th>
+                <th className="py-1.5 px-2 text-left w-28">{lang === 'tr' ? 'Numara' : 'Code'}</th>
+                <th className="py-1.5 px-2 text-left">{lang === 'tr' ? 'Açıklama' : 'Description'}</th>
+                <th className="py-1.5 px-2 text-left w-28">{lang === 'tr' ? 'Renk iç/Dış' : 'Color'}</th>
+                <th className="py-1.5 px-2 text-right w-16">{lang === 'tr' ? 'Adet' : 'Bars'}</th>
+                <th className="py-1.5 px-2 text-right w-24">{lang === 'tr' ? 'Uzunluk [mm]' : 'Length [mm]'}</th>
+                <th className="py-1.5 px-2 text-right w-24">{lang === 'tr' ? 'Fire [mm]' : 'Waste [mm]'}</th>
+                <th className="py-1.5 px-2 text-right w-16">%</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-300">
+              {summaryRows.map(({ opt, sys, wasteMm, wastePct }, idx) => {
+                const desc = translateProfileName(opt.profileLabel, opt.profileCode, lang);
+                return (
+                  <tr key={`sum-${idx}`} className="break-inside-avoid">
+                    <td className="py-1.5 px-2 border-r border-slate-200">
+                      <ProfilePartThumb
+                        code={opt.profileCode}
+                        label={desc}
+                        system={sys}
+                        customImagesMap={mergedCustomImages}
+                        size="sm"
+                      />
+                    </td>
+                    <td className="py-1.5 px-2 font-mono font-bold text-slate-900">{opt.profileCode}</td>
+                    <td className="py-1.5 px-2 text-slate-800">
+                      {desc}{opt.isArched ? (lang === 'tr' ? ', Bükümlü' : ', Arched') : ''}
+                    </td>
+                    <td className="py-1.5 px-2 text-slate-700">{opt.profileColor || 'RAL'}</td>
+                    <td className="py-1.5 px-2 text-right font-mono font-bold">{opt.totalBars}</td>
+                    <td className="py-1.5 px-2 text-right font-mono">{Math.round(opt.barLength).toLocaleString('tr-TR')}</td>
+                    <td className="py-1.5 px-2 text-right font-mono">{Math.round(wasteMm).toLocaleString('tr-TR')}</td>
+                    <td className="py-1.5 px-2 text-right font-mono font-bold">{fmtNum(wastePct, 1)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="bg-slate-100 border-t-2 border-slate-800 font-black">
+                <td colSpan={4} className="py-1.5 px-2">{lang === 'tr' ? 'Genel Toplam:' : 'Grand Total:'}</td>
+                <td className="py-1.5 px-2 text-right font-mono">{grandSummary.totalBars}</td>
+                <td className="py-1.5 px-2 text-right font-mono">—</td>
+                <td className="py-1.5 px-2 text-right font-mono">{Math.round(grandSummary.totalWaste).toLocaleString('tr-TR')}</td>
+                <td className="py-1.5 px-2 text-right font-mono">{fmtNum(grandSummary.pct, 1)}</td>
+              </tr>
+            </tfoot>
+          </table>
+
+          <div className="pt-2 mt-4 border-t border-slate-300 flex justify-between text-[10px] text-slate-500">
+            <span>{projectName}</span>
+            <span>{lang === 'tr' ? `Sayfa ${totalPages} / ${totalPages}` : `Page ${totalPages} / ${totalPages}`}</span>
+          </div>
+        </div>
       </div>
     </div>
   );
 };
 
-// SVG component rendering the manual saw cut bar with 45/90 degree chamfers
-interface SawBarSvgProps {
-  bar: OptimizedBar;
-  barIndex: number;
-  sawKerf: number;
-}
-
-const SawBarSvg: React.FC<SawBarSvgProps> = ({ bar, barIndex, sawKerf }) => {
+// Angled 45°/90° LogiKal-style Saw Bar SVG Diagram
+const SawBarSvg: React.FC<{ bar: OptimizedBar; sawKerf: number }> = ({ bar, sawKerf }) => {
   const barLen = bar.barLength;
-  const cuts = bar.cutPieces && bar.cutPieces.length > 0 
-    ? bar.cutPieces 
+  const cuts = bar.cutPieces && bar.cutPieces.length > 0
+    ? bar.cutPieces
     : bar.cuts.map((len, idx) => ({
         id: `c-${idx}`,
         length: len,
@@ -366,18 +515,15 @@ const SawBarSvg: React.FC<SawBarSvgProps> = ({ bar, barIndex, sawKerf }) => {
         unitName: `P${idx + 1}`,
         angleLeft: 45,
         angleRight: 45,
-        pieceNumber: idx + 1
+        pieceNumber: idx + 1,
       } as CutPieceDetail));
 
-  // Diagram geometry parameters
-  const svgWidth = 840;
-  const svgHeight = 72;
-  const barTopY = 22;
-  const barBottomY = 46;
-  const barHeight = barBottomY - barTopY; // 24px
-  const bevelOffset = 7; // Horizontal pixel shift for 45° angle cut
-
-  // Scale: pixels per mm along the bar
+  const svgWidth = 860;
+  const svgHeight = 64;
+  const barTopY = 23;
+  const barBottomY = 44;
+  const barHeight = barBottomY - barTopY;
+  const bevelOffset = 6;
   const scale = svgWidth / barLen;
 
   let currentMm = 0;
@@ -386,152 +532,65 @@ const SawBarSvg: React.FC<SawBarSvgProps> = ({ bar, barIndex, sawKerf }) => {
     <div className="w-full overflow-hidden">
       <svg
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-        className="w-full h-auto max-h-[72px] text-black font-mono select-none"
+        className="w-full h-auto max-h-[64px] text-slate-900 font-sans select-none"
         preserveAspectRatio="xMidYMid meet"
       >
-        {/* Outer full-stock bounding bar background (very subtle gray) */}
-        <rect
-          x={0}
-          y={barTopY}
-          width={svgWidth}
-          height={barHeight}
-          fill="#fbfbfb"
-          stroke="#444"
-          strokeWidth="1.2"
-        />
+        {/* Outer stock bar */}
+        <rect x={0} y={barTopY} width={svgWidth} height={barHeight} fill="#f8fafc" stroke="#334155" strokeWidth="1" />
 
-        {/* Render each cut piece */}
         {cuts.map((piece, pIdx) => {
           const pieceStartMm = currentMm;
           const pieceEndMm = currentMm + piece.length;
           currentMm = pieceEndMm + sawKerf;
 
           const startX = pieceStartMm * scale;
-          const endX = pieceEndMm * scale;
-          const pieceWidth = Math.max(2, endX - startX);
+          const endX = Math.min(svgWidth, pieceEndMm * scale);
+          const pieceWidth = Math.max(4, endX - startX);
           const midX = startX + pieceWidth / 2;
 
-          // Compute 45° vs 90° points
           const leftIs45 = piece.angleLeft === 45;
           const rightIs45 = piece.angleRight === 45;
 
-          // Points for polygon chamfer
-          // Top-left, top-right, bottom-right, bottom-left
-          const pTopLeftX = leftIs45 ? startX + bevelOffset : startX;
-          const pBottomLeftX = startX;
-          const pTopRightX = rightIs45 ? endX - bevelOffset : endX;
-          const pBottomRightX = endX;
+          const effBevel = Math.min(bevelOffset, pieceWidth / 3);
+          const pTopLeftX = leftIs45 ? startX + effBevel : startX;
+          const pTopRightX = rightIs45 ? endX - effBevel : endX;
+          const polyPoints = `${pTopLeftX},${barTopY} ${pTopRightX},${barTopY} ${endX},${barBottomY} ${startX},${barBottomY}`;
 
-          const polyPoints = `${pTopLeftX},${barTopY} ${pTopRightX},${barTopY} ${pBottomRightX},${barBottomY} ${pBottomLeftX},${barBottomY}`;
+          const showDetails = pieceWidth >= 42;
 
           return (
             <g key={piece.id || pIdx}>
-              {/* Profile piece body with solid outline */}
-              <polygon
-                points={polyPoints}
-                fill="#ffffff"
-                stroke="#000000"
-                strokeWidth="1.5"
-              />
+              <polygon points={polyPoints} fill="#ffffff" stroke="#0f172a" strokeWidth="1.25" />
 
-              {/* Tag Above: e.g. "P2 4090 (5)" */}
-              <text
-                x={midX}
-                y={barTopY - 6}
-                textAnchor="middle"
-                fontSize="11"
-                fontWeight="bold"
-                fill="#000000"
-              >
-                {piece.unitName} {Math.round(piece.length)} ({piece.pieceNumber || pIdx + 1})
-              </text>
-
-              {/* Left Cut Line & Angle Below */}
-              {leftIs45 ? (
-                <>
-                  <line
-                    x1={startX + bevelOffset}
-                    y1={barTopY}
-                    x2={startX}
-                    y2={barBottomY}
-                    stroke="#000000"
-                    strokeWidth="1.5"
-                  />
-                  <text
-                    x={startX + 3}
-                    y={barBottomY + 14}
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    fill="#333333"
-                    fontWeight="600"
-                  >
-                    45
-                  </text>
-                </>
-              ) : (
-                <>
-                  <line
-                    x1={startX}
-                    y1={barTopY}
-                    x2={startX}
-                    y2={barBottomY}
-                    stroke="#000000"
-                    strokeWidth="1.5"
-                  />
-                  <text
-                    x={startX}
-                    y={barBottomY + 14}
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    fill="#333333"
-                    fontWeight="600"
-                  >
-                    90
-                  </text>
-                </>
+              {/* Unit name above */}
+              {pieceWidth >= 28 && (
+                <text x={startX + 4} y={barTopY - 6} textAnchor="start" fontSize="9.5" fontWeight="700" fill="#0f172a">
+                  {piece.unitName}
+                </text>
               )}
 
-              {/* Right Cut Line & Angle Below */}
-              {rightIs45 ? (
+              {/* Length + (SeqNo) inside bar */}
+              <text
+                x={midX}
+                y={barTopY + barHeight / 2 + 3.5}
+                textAnchor="middle"
+                fontSize={showDetails ? '9.5' : '7.5'}
+                fontWeight="700"
+                fill="#0f172a"
+              >
+                {showDetails
+                  ? `${Math.round(piece.length)} (${piece.pieceNumber || pIdx + 1})`
+                  : `${Math.round(piece.length)}`}
+              </text>
+
+              {/* Angles below bar */}
+              {pieceWidth >= 34 && (
                 <>
-                  <line
-                    x1={endX - bevelOffset}
-                    y1={barTopY}
-                    x2={endX}
-                    y2={barBottomY}
-                    stroke="#000000"
-                    strokeWidth="1.5"
-                  />
-                  <text
-                    x={endX - 3}
-                    y={barBottomY + 14}
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    fill="#333333"
-                    fontWeight="600"
-                  >
-                    45
+                  <text x={startX + 5} y={barBottomY + 12} textAnchor="start" fontSize="8.5" fontWeight="600" fill="#334155">
+                    {piece.angleLeft}
                   </text>
-                </>
-              ) : (
-                <>
-                  <line
-                    x1={endX}
-                    y1={barTopY}
-                    x2={endX}
-                    y2={barBottomY}
-                    stroke="#000000"
-                    strokeWidth="1.5"
-                  />
-                  <text
-                    x={endX}
-                    y={barBottomY + 14}
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    fill="#333333"
-                    fontWeight="600"
-                  >
-                    90
+                  <text x={endX - 5} y={barBottomY + 12} textAnchor="end" fontSize="8.5" fontWeight="600" fill="#334155">
+                    {piece.angleRight}
                   </text>
                 </>
               )}
@@ -539,30 +598,31 @@ const SawBarSvg: React.FC<SawBarSvgProps> = ({ bar, barIndex, sawKerf }) => {
           );
         })}
 
-        {/* Offcut / Scrap remaining part on the right */}
-        {bar.remaining > 0 && (
+        {/* Remaining scrap */}
+        {bar.remaining > 0 && currentMm * scale < svgWidth - 2 && (
           <g>
             <rect
-              x={Math.min(svgWidth - 2, currentMm * scale)}
+              x={currentMm * scale}
               y={barTopY}
               width={Math.max(0, svgWidth - currentMm * scale)}
               height={barHeight}
-              fill="#f3f4f6"
-              stroke="#666666"
-              strokeDasharray="3 3"
-              strokeWidth="1"
+              fill="#e2e8f0"
+              stroke="#64748b"
+              strokeDasharray="3 2"
+              strokeWidth="0.9"
             />
-            {/* Scrap length label centered in remaining area or right-aligned */}
-            <text
-              x={Math.min(svgWidth - 10, currentMm * scale + (svgWidth - currentMm * scale) / 2)}
-              y={barTopY - 6}
-              textAnchor="middle"
-              fontSize="11"
-              fill="#555555"
-              fontWeight="bold"
-            >
-              {Math.round(bar.remaining)}
-            </text>
+            {svgWidth - currentMm * scale >= 24 && (
+              <text
+                x={currentMm * scale + (svgWidth - currentMm * scale) / 2}
+                y={barTopY + barHeight / 2 + 3.5}
+                textAnchor="middle"
+                fontSize="9"
+                fontWeight="700"
+                fill="#334155"
+              >
+                {Math.round(bar.remaining)}
+              </text>
+            )}
           </g>
         )}
       </svg>

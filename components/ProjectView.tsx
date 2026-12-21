@@ -6,6 +6,8 @@ import { t } from '../translations';
 import Visualizer, { getViewBoxWithDimensions } from './Visualizer';
 import OptimizationReport from './OptimizationReport';
 import CuttingList from './CuttingList';
+import { MaterialAnalysisReport } from './MaterialAnalysisReport';
+import { ProductionListReport } from './ProductionListReport';
 import { ShadingBOMAndOpt, calculateShadingItemPrice, DEFAULT_CONFIG, DEFAULT_PROFILE_WEIGHTS } from './ShadingBOMAndOpt';
 import { solveTrapezoidGeometry } from '../services/trapezoidGeometry';
 import { solveOvalGeometry } from '../services/ovalGeometry';
@@ -2724,7 +2726,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     alert(lang === 'tr' ? `${bulkCheckedUnitIds.length} poz başarıyla güncellendi!` : `${bulkCheckedUnitIds.length} units successfully updated in bulk!`);
   };
 
-  const [productionSubTab, setProductionSubTab] = useState<'cuts' | 'saw-report' | 'glass' | 'bom'>('cuts');
+  const [productionSubTab, setProductionSubTab] = useState<'cuts' | 'saw-report' | 'material-analysis' | 'production-list' | 'glass' | 'bom'>('cuts');
   const [isScanning, setIsScanning] = useState(false);
   const [isGeneratingPitch, setIsGeneratingPitch] = useState(false);
   const [scannedReviewUnits, setScannedReviewUnits] = useState<{
@@ -4337,7 +4339,14 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                         {sys?.name} {sys?.materialType === 'pvc' && <span className="ml-1.5 px-1 bg-amber-500/10 text-amber-600 border border-amber-500/15 rounded text-[8px] font-extrabold tracking-normal">PVC</span>}
                                                     </div>
                                                     <div className="space-y-1 mb-4">
-                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium"><span>{lang === 'tr' ? 'Profil Sistemi' : 'Profile System'}:</span> <span className="font-bold text-blue-700">{sys?.name} {sys?.materialType === 'pvc' && ' (PVC)'}</span></div><div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium"><span>{t(lang, 'width')}:</span> <span className="font-bold text-slate-900">{unit.width} mm</span></div>
+                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium"><span>{lang === 'tr' ? 'Profil Sistemi' : 'Profile System'}:</span> <span className="font-bold text-blue-700">{sys?.name} {sys?.materialType === 'pvc' && ' (PVC)'}</span></div>
+                                                        {unit.selectedAuxiliaryProfiles && unit.selectedAuxiliaryProfiles.length > 0 && (
+                                                          <div className="text-xs text-slate-500 flex justify-between gap-2 w-[240px] font-medium">
+                                                            <span className="shrink-0">{lang === 'tr' ? 'Yardımcı Profiller' : 'Aux. Profiles'}:</span>
+                                                            <span className="font-bold font-mono text-slate-900 text-right">{unit.selectedAuxiliaryProfiles.join(', ')}</span>
+                                                          </div>
+                                                        )}
+                                                        <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium"><span>{t(lang, 'width')}:</span> <span className="font-bold text-slate-900">{unit.width} mm</span></div>
                                                         <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium"><span>{t(lang, 'height')}:</span> <span className="font-bold text-slate-900">{unit.height} mm</span></div>
                                                         <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium"><span>{t(lang, 'area')}:</span> <span className="font-bold text-slate-900">{((unit.width * unit.height) / 1000000).toFixed(2)} m²</span></div>
                                                         {(() => {
@@ -7635,7 +7644,13 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                             <button onClick={() => setProductionSubTab('cuts')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${productionSubTab === 'cuts' ? 'bg-blue-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}>{t(lang, 'cuttingList')}</button>
                             <button onClick={() => setProductionSubTab('saw-report')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${productionSubTab === 'saw-report' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-500/20' : 'text-slate-400 hover:text-white'}`}>
                                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                                {lang === 'tr' ? 'Atölye Testere Planı' : 'Workshop Saw Sheet'}
+                                {lang === 'tr' ? 'Kesim Optimizasyonu' : 'Cutting Optimization'}
+                            </button>
+                            <button onClick={() => setProductionSubTab('material-analysis')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${productionSubTab === 'material-analysis' ? 'bg-sky-600 text-white shadow-lg shadow-sky-500/20' : 'text-slate-400 hover:text-white'}`}>
+                                {lang === 'tr' ? 'Malzeme Analizi' : 'Material Analysis'}
+                            </button>
+                            <button onClick={() => setProductionSubTab('production-list')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${productionSubTab === 'production-list' ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:text-white'}`}>
+                                {lang === 'tr' ? 'İmalat Listesi' : 'Production List'}
                             </button>
                             <button onClick={() => setProductionSubTab('glass')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${productionSubTab === 'glass' ? 'bg-blue-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}>{t(lang, 'glassList')}</button>
                         </div>
@@ -8072,6 +8087,32 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 projectName={project.name}
                                 customBarLengthMm={project.customBarLengthMm}
                                 profileBarLengths={project.profileBarLengths}
+                            />
+                        </div>
+                    )}
+
+                    {productionSubTab === 'material-analysis' && (
+                        <div className="space-y-6 animate-in slide-in-from-bottom-4">
+                            <MaterialAnalysisReport
+                                units={project.units}
+                                systems={systems}
+                                accessories={accessories}
+                                lang={lang}
+                                projectName={project.name}
+                                customBarLengthMm={project.customBarLengthMm}
+                                profileBarLengths={project.profileBarLengths}
+                            />
+                        </div>
+                    )}
+
+                    {productionSubTab === 'production-list' && (
+                        <div className="space-y-6 animate-in slide-in-from-bottom-4">
+                            <ProductionListReport
+                                units={project.units}
+                                systems={systems}
+                                accessories={accessories}
+                                lang={lang}
+                                projectName={project.name}
                             />
                         </div>
                     )}

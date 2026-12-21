@@ -6,7 +6,7 @@ import ThreeDPreview, { ThreeDPreviewHandle } from './ThreeDPreview';
 import CrossSection from './CrossSection';
 import { INITIAL_ROOT_NODE, GLASS_TYPES, COLOR_GROUPS, KURTOGLU_70T_CATALOG, KURTOGLU_51LS_CATALOG, KURTOGLU_KTR64T_CATALOG, KURTOGLU_58T_CATALOG, ASAS_RWT64_CATALOG, ASAS_RWT75_CATALOG } from '../constants';
 import { v4 as uuidv4 } from 'uuid';
-import { ArrowLeft, Save, SplitSquareHorizontal, SplitSquareVertical, Trash2, Layout, Settings2, Ruler, MousePointer2, Undo2, ChevronUp, Wrench, Box, Square, Triangle, Circle, BoxSelect, Monitor, ZoomIn, ZoomOut, Maximize, Layers, Sparkles, Zap, Package, Check, Sun, Moon, Loader2, Camera, Upload, X, Image as ImageIcon, ArrowLeftRight, Copy, Printer, Download, RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Save, SplitSquareHorizontal, SplitSquareVertical, Trash2, Layout, Settings2, Ruler, MousePointer2, Undo2, ChevronUp, ChevronDown, Wrench, Box, Square, Triangle, Circle, BoxSelect, Monitor, ZoomIn, ZoomOut, Maximize, Layers, Sparkles, Zap, Package, Check, Sun, Moon, Loader2, Camera, Upload, X, Image as ImageIcon, ArrowLeftRight, Copy, Printer, Download, RotateCcw, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { t } from '../translations';
 import { extractGlassPanes } from '../services/optimizationService';
 
@@ -1121,6 +1121,13 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
     if (sys?.profileCodes?.mullion) return sys.profileCodes.mullion;
     return initialSysId === 'kurt-51ls' ? '51LS-301-00' : '70T-301-18';
   });
+  const [selectedAuxiliaryProfiles, setSelectedAuxiliaryProfiles] = useState<string[]>(() => initialUnit?.selectedAuxiliaryProfiles || []);
+  const [auxProfileSearch, setAuxProfileSearch] = useState<string>('');
+  const toggleAuxiliaryProfile = useCallback((code: string) => {
+    setSelectedAuxiliaryProfiles(prev =>
+      prev.includes(code) ? prev.filter(c => c !== code) : [...prev, code]
+    );
+  }, []);
 
   // Keep systemId synced if initialUnit or systems prop changes
   useEffect(() => {
@@ -1129,6 +1136,7 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       if (normSys && normSys !== systemId) {
         setSystemId(normSys);
       }
+      setSelectedAuxiliaryProfiles(initialUnit.selectedAuxiliaryProfiles || []);
     }
   }, [initialUnit?.id, initialUnit?.system, initialUnit?.selectedFrameProfile, systems]);
 
@@ -1206,6 +1214,20 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
         setSelectedMullionProfile(sys.profileCodes.mullion);
       }
     }
+    // Prune auxiliary profiles that do not belong to the newly active system catalog
+    const activeAuxCodes = (() => {
+      if (systemId === 'kurt-58t' || systemId.includes('58t')) {
+        return new Set(KURTOGLU_58T_CATALOG.filter(p => p.type === 'other').map(p => p.code));
+      }
+      if (sys?.profileDrawings) {
+        return new Set(sys.profileDrawings.filter(d => d.type === 'other').map(d => d.code));
+      }
+      return new Set<string>();
+    })();
+    setSelectedAuxiliaryProfiles(prev => {
+      const next = prev.filter(code => activeAuxCodes.has(code));
+      return next.length === prev.length ? prev : next;
+    });
   }, [systemId, systems]);
 
   // Custom uploaded drawings mapping keyed by profile code to allow different drawings per style
@@ -2187,7 +2209,7 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       return selectedSystem.profileDrawings.map(d => ({
         code: d.code,
         weight: (d as any).weight || 1.5,
-        type: (d.type as 'frame' | 'sash' | 'mullion') || 'frame',
+        type: (d.type as 'frame' | 'sash' | 'mullion' | 'other') || 'frame',
         nameTr: (d as any).nameTr || d.description || d.code,
         nameEn: (d as any).nameEn || d.description || d.code
       }));
@@ -2418,6 +2440,7 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       selectedFrameProfile,
       selectedSashProfile,
       selectedMullionProfile,
+      selectedAuxiliaryProfiles,
       selectedFrameProfileImage,
       selectedSashProfileImage,
       selectedMullionProfileImage,
@@ -2476,6 +2499,7 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
       selectedFrameProfile,
       selectedSashProfile,
       selectedMullionProfile,
+      selectedAuxiliaryProfiles,
       selectedFrameProfileImage,
       selectedSashProfileImage,
       selectedMullionProfileImage,
@@ -3529,6 +3553,130 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
                               </div>
                             </div>
                           </div>
+
+                          {/* Auxiliary / Other Profiles (Diğer / Yardımcı Profiller) */}
+                          {currentCatalog && currentCatalog.some(x => x.type === 'other') && (() => {
+                            const otherItems = currentCatalog.filter(x => x.type === 'other');
+                            const query = auxProfileSearch.trim().toLowerCase();
+                            const filteredOtherItems = query
+                              ? otherItems.filter(item =>
+                                  item.code.toLowerCase().includes(query) ||
+                                  item.nameTr.toLowerCase().includes(query) ||
+                                  item.nameEn.toLowerCase().includes(query)
+                                )
+                              : otherItems;
+                            const selectedCount = selectedAuxiliaryProfiles.filter(c => otherItems.some(o => o.code === c)).length;
+                            return (
+                              <div className="pt-2 border-t border-white/5 space-y-2">
+                                <details className="group">
+                                  <summary className="list-none flex items-center justify-between cursor-pointer select-none py-1.5 px-2 rounded-lg hover:bg-slate-900/70 transition-colors">
+                                    <span className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                      {lang === 'tr' ? 'Diğer / Yardımcı Profiller' : 'Other / Auxiliary Profiles'}
+                                      <span className={`px-1.5 py-0.5 rounded font-mono text-[9px] ${selectedCount > 0 ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' : 'bg-slate-800 text-slate-300'}`}>
+                                        {selectedCount > 0 ? `${selectedCount} / ${otherItems.length}` : otherItems.length}
+                                      </span>
+                                    </span>
+                                    <ChevronDown size={14} className="text-slate-500 transition-transform group-open:rotate-180" />
+                                  </summary>
+                                  <div className="mt-2 space-y-2">
+                                    <input
+                                      type="text"
+                                      value={auxProfileSearch}
+                                      onChange={e => setAuxProfileSearch(e.target.value)}
+                                      placeholder={lang === 'tr' ? 'Profil kodu veya adı ara...' : 'Search code or name...'}
+                                      className="w-full bg-slate-950 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 outline-none focus:border-blue-500/60"
+                                    />
+                                    <div className="max-h-72 overflow-y-auto pr-1 space-y-1.5">
+                                      {filteredOtherItems.map(item => {
+                                        const isSelected = selectedAuxiliaryProfiles.includes(item.code);
+                                        return (
+                                          <button
+                                            key={item.code}
+                                            type="button"
+                                            aria-pressed={isSelected}
+                                            onClick={() => toggleAuxiliaryProfile(item.code)}
+                                            className={`w-full text-left flex items-center gap-2.5 rounded-xl p-2 border transition-all cursor-pointer ${
+                                              isSelected
+                                                ? 'bg-blue-500/10 border-blue-500 shadow-sm shadow-blue-500/10'
+                                                : 'bg-slate-950 border-white/5 hover:border-blue-500/40 hover:bg-slate-900/60'
+                                            }`}
+                                          >
+                                            <span
+                                              className={`w-4 h-4 rounded shrink-0 flex items-center justify-center border transition-colors ${
+                                                isSelected
+                                                  ? 'bg-blue-500 border-blue-400 text-white'
+                                                  : 'bg-slate-900 border-slate-700 text-transparent'
+                                              }`}
+                                            >
+                                              <Check size={11} strokeWidth={3} />
+                                            </span>
+                                            <img
+                                              src={`/profiles/${item.code}.png`}
+                                              alt={item.code}
+                                              loading="lazy"
+                                              className="w-10 h-10 object-contain shrink-0 bg-white rounded-lg p-0.5 border border-white/10"
+                                              onError={(e) => {
+                                                (e.currentTarget as HTMLImageElement).style.visibility = 'hidden';
+                                              }}
+                                            />
+                                            <div className="flex-1 min-w-0">
+                                              <div className="flex items-center justify-between gap-2">
+                                                <span className={`text-[11px] font-mono font-bold truncate ${isSelected ? 'text-blue-200' : 'text-white'}`}>
+                                                  {item.code}
+                                                </span>
+                                                <span className="text-[10px] text-slate-400 font-medium shrink-0">
+                                                  {item.weight} kg/m
+                                                </span>
+                                              </div>
+                                              <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                                                {lang === 'tr' ? item.nameTr : item.nameEn}
+                                              </div>
+                                            </div>
+                                          </button>
+                                        );
+                                      })}
+                                      {filteredOtherItems.length === 0 && (
+                                        <div className="text-[10px] text-slate-500 text-center py-3">
+                                          {lang === 'tr' ? 'Eşleşen yardımcı profil bulunamadı.' : 'No matching auxiliary profiles found.'}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </details>
+
+                                {selectedCount > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 px-1">
+                                    {selectedAuxiliaryProfiles
+                                      .filter(code => otherItems.some(o => o.code === code))
+                                      .map(code => (
+                                        <span
+                                          key={code}
+                                          className="inline-flex items-center gap-1 pl-1 pr-1.5 py-0.5 rounded-lg bg-blue-500/15 border border-blue-500/30 text-[10px] font-mono font-semibold text-blue-200"
+                                        >
+                                          <img
+                                            src={`/profiles/${code}.png`}
+                                            alt={code}
+                                            className="w-4 h-4 object-contain bg-white rounded p-[1px]"
+                                            onError={(e) => {
+                                              (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                            }}
+                                          />
+                                          {code}
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleAuxiliaryProfile(code)}
+                                            className="text-blue-300/70 hover:text-white transition-colors ml-0.5"
+                                            aria-label={`${code} kaldır`}
+                                          >
+                                            <X size={10} />
+                                          </button>
+                                        </span>
+                                      ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                     </div>
                     

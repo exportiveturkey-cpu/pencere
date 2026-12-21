@@ -13,6 +13,9 @@ export interface CutPieceDetail {
   angleLeft: number;  // 45 or 90
   angleRight: number; // 45 or 90
   pieceNumber?: number;
+  orientation?: string; // Sol, Sağ, A, Ü, Dky., Yty., F
+  isArched?: boolean;
+  weightPerMeter?: number;
 }
 
 export interface OptimizedBar {
@@ -38,6 +41,8 @@ export interface SystemOptimization {
   isCustomLength?: boolean;
   isMixedLength?: boolean;
   barLengthsBreakdown?: Record<number, number>; // e.g. { 6000: 8, 7000: 3 }
+  weightPerMeter?: number;
+  isArched?: boolean;
 }
 
 export interface CutItem {
@@ -142,10 +147,23 @@ const extractCuts = (unit: Unit, system: ProfileSystem): (CutPieceDetail & { wei
 
   // Kasa Kesimleri (Miter 45 for hinged, 90 for sliding)
   const frameAngle = isSliding ? 90 : 45;
-  cuts.push({ length: frameW, label: isSliding ? 'Kasa Alt/Üst Ray' : 'Frame Profile', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: frameAngle, angleRight: frameAngle });
-  cuts.push({ length: frameW, label: isSliding ? 'Kasa Alt/Üst Ray' : 'Frame Profile', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: frameAngle, angleRight: frameAngle });
-  cuts.push({ length: frameH, label: isSliding ? 'Kasa Yan Dikme' : 'Frame Profile', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: frameAngle, angleRight: frameAngle });
-  cuts.push({ length: frameH, label: isSliding ? 'Kasa Yan Dikme' : 'Frame Profile', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: frameAngle, angleRight: frameAngle });
+  let seq = 1;
+  const isArch = unit.shape === 'arch';
+  const archR = unit.archHeight && unit.archHeight > 0 ? unit.archHeight : unit.width / 2;
+  const sideFrameH = isArch ? Math.max(100, frameH - archR) : frameH;
+
+  // Sol & Sağ dikme
+  cuts.push({ length: Math.round(sideFrameH), label: isSliding ? 'Kasa Yan Dikme' : 'Frame Profile', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: isArch ? 90 : frameAngle, angleRight: frameAngle, orientation: 'Sol', pieceNumber: seq++ });
+  cuts.push({ length: Math.round(sideFrameH), label: isSliding ? 'Kasa Yan Dikme' : 'Frame Profile', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: frameAngle, angleRight: isArch ? 90 : frameAngle, orientation: 'Sağ', pieceNumber: seq++ });
+  // Alt kasa
+  cuts.push({ length: Math.round(frameW), label: isSliding ? 'Kasa Alt/Üst Ray' : 'Frame Profile', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: frameAngle, angleRight: frameAngle, orientation: 'A', pieceNumber: seq++ });
+  // Üst kasa (kemerli ise kemer yayı olarak işaretle)
+  if (isArch) {
+    const arcLen = Math.round(Math.PI * (unit.width / 2));
+    cuts.push({ length: arcLen, label: 'Kemerli Kasa Profili', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 90, angleRight: 90, orientation: 'F', pieceNumber: seq++, isArched: true });
+  } else {
+    cuts.push({ length: Math.round(frameW), label: isSliding ? 'Kasa Alt/Üst Ray' : 'Frame Profile', code: frameCode, weightPerMeter: frameWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: frameAngle, angleRight: frameAngle, orientation: 'Ü', pieceNumber: seq++ });
+  }
 
   const traverse = (node: WindowNode, w: number, h: number) => {
     if (node.type === 'container' && node.children?.length === 2 && node.splitRatio) {
@@ -162,7 +180,9 @@ const extractCuts = (unit: Unit, system: ProfileSystem): (CutPieceDetail & { wei
             unitId: unit.id,
             color: unitColor,
             angleLeft: 90,
-            angleRight: 90
+            angleRight: 90,
+            orientation: isVert ? 'Dky.' : 'Yty.',
+            pieceNumber: seq++
           });
       }
       const avail = isVert ? w - frameWidth : h - frameWidth;
@@ -184,10 +204,10 @@ const extractCuts = (unit: Unit, system: ProfileSystem): (CutPieceDetail & { wei
         const sashCutW = (daylightW + (2 * config.sashOverlap)) + (2 * config.frameCornerWelding);
         const sashCutH = (daylightH + (2 * config.sashOverlap)) + (2 * config.frameCornerWelding);
         if (sashCutW > 0 && sashCutH > 0) {
-            cuts.push({ length: Math.round(sashCutW), label: 'Sash Profile', code: sashCode, weightPerMeter: sashWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45 });
-            cuts.push({ length: Math.round(sashCutW), label: 'Sash Profile', code: sashCode, weightPerMeter: sashWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45 });
-            cuts.push({ length: Math.round(sashCutH), label: 'Sash Profile', code: sashCode, weightPerMeter: sashWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45 });
-            cuts.push({ length: Math.round(sashCutH), label: 'Sash Profile', code: sashCode, weightPerMeter: sashWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45 });
+            cuts.push({ length: Math.round(sashCutH), label: 'Sash Profile', code: sashCode, weightPerMeter: sashWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45, orientation: 'Sol', pieceNumber: seq++ });
+            cuts.push({ length: Math.round(sashCutH), label: 'Sash Profile', code: sashCode, weightPerMeter: sashWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45, orientation: 'Sağ', pieceNumber: seq++ });
+            cuts.push({ length: Math.round(sashCutW), label: 'Sash Profile', code: sashCode, weightPerMeter: sashWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45, orientation: 'A', pieceNumber: seq++ });
+            cuts.push({ length: Math.round(sashCutW), label: 'Sash Profile', code: sashCode, weightPerMeter: sashWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45, orientation: 'Ü', pieceNumber: seq++ });
         }
         const sashProfileWidth = 55;
         beadW = sashCutW - (2 * sashProfileWidth);
@@ -196,11 +216,11 @@ const extractCuts = (unit: Unit, system: ProfileSystem): (CutPieceDetail & { wei
 
       // Cam Çıtası Kesimleri
       if (beadW > 0 && beadH > 0 && !isSliding) {
-          const beadWeight = system.profileWeights?.glazingBead || 0;
-          cuts.push({ length: Math.round(beadW), label: 'Glazing Bead', code: system.profileCodes?.glazingBead, weightPerMeter: beadWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45 });
-          cuts.push({ length: Math.round(beadW), label: 'Glazing Bead', code: system.profileCodes?.glazingBead, weightPerMeter: beadWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45 });
-          cuts.push({ length: Math.round(beadH), label: 'Glazing Bead', code: system.profileCodes?.glazingBead, weightPerMeter: beadWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45 });
-          cuts.push({ length: Math.round(beadH), label: 'Glazing Bead', code: system.profileCodes?.glazingBead, weightPerMeter: beadWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45 });
+          const beadWeight = system.profileWeights?.glazingBead || 0.28;
+          cuts.push({ length: Math.round(beadH), label: 'Glazing Bead', code: system.profileCodes?.glazingBead, weightPerMeter: beadWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45, orientation: 'Sol' });
+          cuts.push({ length: Math.round(beadH), label: 'Glazing Bead', code: system.profileCodes?.glazingBead, weightPerMeter: beadWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45, orientation: 'Sağ' });
+          cuts.push({ length: Math.round(beadW), label: 'Glazing Bead', code: system.profileCodes?.glazingBead, weightPerMeter: beadWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45, orientation: 'A' });
+          cuts.push({ length: Math.round(beadW), label: 'Glazing Bead', code: system.profileCodes?.glazingBead, weightPerMeter: beadWeight, unitName: unit.name, unitId: unit.id, color: unitColor, angleLeft: 45, angleRight: 45, orientation: 'Ü' });
       }
     }
   };
@@ -222,6 +242,8 @@ export const calculateProjectOptimization = (
     lengths: number[];
     pieces: CutPieceDetail[];
     color?: string;
+    weightPerMeter?: number;
+    isArched?: boolean;
   }> = {};
 
   if (!units || units.length === 0) return [];
@@ -232,7 +254,7 @@ export const calculateProjectOptimization = (
     
     const unitCuts = extractCuts(u, system);
     unitCuts.forEach(cut => {
-        const key = `${system.id}-${cut.code || cut.label}`;
+        const key = `${system.id}-${cut.code || cut.label}${cut.isArched ? '-ARCH' : ''}`;
         if (!cutsByProfile[key]) {
             cutsByProfile[key] = { 
                 system, 
@@ -240,7 +262,9 @@ export const calculateProjectOptimization = (
                 code: cut.code || '-', 
                 lengths: [],
                 pieces: [],
-                color: cut.color || u.specificColor || u.color
+                color: cut.color || u.specificColor || u.color,
+                weightPerMeter: cut.weightPerMeter || 0,
+                isArched: !!cut.isArched
             };
         }
         const qty = u.quantity || 1;
@@ -320,7 +344,9 @@ export const calculateProjectOptimization = (
       allCutPieces: profileData.pieces,
       isCustomLength: isCustom,
       isMixedLength: isMixed,
-      barLengthsBreakdown: breakdown
+      barLengthsBreakdown: breakdown,
+      weightPerMeter: profileData.weightPerMeter || 0,
+      isArched: !!profileData.isArched
     });
   }
   return result;
@@ -339,7 +365,9 @@ const toOptimizedBars = (bars: MutableBar[]): OptimizedBar[] => {
     .map(b => {
       const sorted = [...b.pieces].sort((a, bPiece) => bPiece.length - a.length);
       sorted.forEach(p => {
-        p.pieceNumber = seq++;
+        if (p.pieceNumber === undefined) {
+          p.pieceNumber = seq++;
+        }
       });
       return {
         barLength: b.barLength,

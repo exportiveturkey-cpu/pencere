@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { ProfileSystem, Accessory, Language, AppData, MachineConfig } from '../types';
-import { ArrowLeft, Settings as SettingsIcon, Check, Edit2, X, Wrench, Layers, Database, Download, Upload, Plus, Cpu, Save, Trash2, Sparkles, Zap, Factory, AlertTriangle, FileJson, Palette, Sun, Moon, RefreshCw, Camera } from 'lucide-react';
+import { ArrowLeft, Settings as SettingsIcon, Check, Edit2, X, Wrench, Layers, Database, Download, Upload, Plus, Cpu, Save, Trash2, Sparkles, Zap, Factory, AlertTriangle, FileJson, Palette, Sun, Moon, RefreshCw, Camera, Search } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { t } from '../translations';
 import Logo from './Logo';
@@ -239,8 +239,21 @@ const Settings: React.FC<SettingsProps> = ({
   // Accessory Form State
   const [editingAccId, setEditingAccId] = useState<string | null>(null);
   const [accForm, setAccForm] = useState<Partial<Accessory>>({
-    name: '', type: 'handle', unit: 'pce', price: 0, maxWeightKg: 0, compatibility: 'both'
+    name: '', type: 'handle', unit: 'pce', price: 0, maxWeightKg: 0, compatibility: 'both', imageUrl: ''
   });
+  const [accSearch, setAccSearch] = useState('');
+  const [accCategoryFilter, setAccCategoryFilter] = useState<'all' | 'hardware' | 'gasket' | 'consumable'>('all');
+
+  const STANDARD_WORKSHOP_PARTS: { code: string; nameTr: string; nameEn: string; groupTr: string; groupEn: string }[] = [
+    { code: 'FIT-IC', nameTr: 'İç Cam Fitili (230m Rulo)', nameEn: 'Inner Glazing Gasket', groupTr: 'Fitil', groupEn: 'Gasket' },
+    { code: 'FIT-DIS', nameTr: 'Dış Cam Fitili (215m Rulo)', nameEn: 'Outer Glazing Gasket', groupTr: 'Fitil', groupEn: 'Gasket' },
+    { code: 'FIT-BINI', nameTr: 'Bini / Kanat Fitili (480m Rulo)', nameEn: 'Sash Seal Gasket', groupTr: 'Fitil', groupEn: 'Gasket' },
+    { code: 'KT-KASA', nameTr: 'Kasa Köşe Takozu', nameEn: 'Frame Corner Cleat', groupTr: 'Sarf', groupEn: 'Consumable' },
+    { code: 'KT-KANAT', nameTr: 'Kanat Köşe Takozu', nameEn: 'Sash Corner Cleat', groupTr: 'Sarf', groupEn: 'Consumable' },
+    { code: 'THL-01', nameTr: 'Tahliye Kapağı (Siyah)', nameEn: 'Drainage Cap (Black)', groupTr: 'Sarf', groupEn: 'Consumable' },
+    { code: 'DK-BAG', nameTr: 'Orta Kayıt Dik Bağlantı Seti', nameEn: 'Mullion Connector Set', groupTr: 'Sarf', groupEn: 'Consumable' },
+    { code: 'YSB 3.9x16', nameTr: 'DIN 7981 Bağlantı Vidası (A2)', nameEn: 'DIN 7981 Screw (A2)', groupTr: 'Sarf', groupEn: 'Consumable' },
+  ];
 
   const [customAccessoryImages, setCustomAccessoryImages] = useState<Record<string, string>>(() => {
     try {
@@ -586,19 +599,29 @@ const Settings: React.FC<SettingsProps> = ({
 
   const handleSaveAcc = () => {
     if (!accForm.name) return;
+    const id = editingAccId || uuidv4();
+    const imgVal = accForm.imageUrl || (editingAccId ? customAccessoryImages[editingAccId] || '' : '');
     const accData: Accessory = {
-        id: editingAccId || uuidv4(),
+        id,
         name: accForm.name || '',
         type: accForm.type as any || 'handle',
         unit: accForm.unit as any || 'pce',
         price: Number(accForm.price || 0),
         maxWeightKg: Number(accForm.maxWeightKg || 0),
-        compatibility: accForm.compatibility as any || 'both'
+        compatibility: accForm.compatibility as any || 'both',
+        imageUrl: imgVal || undefined
     };
+    if (imgVal) {
+      setCustomAccessoryImages(prev => {
+        const updated = { ...prev, [id]: imgVal };
+        try { localStorage.setItem('alumetric_custom_accessory_images', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+    }
     if (editingAccId) onUpdateAccessory?.(accData);
     else onAddAccessory?.(accData);
     setEditingAccId(null);
-    setAccForm({ name: '', type: 'handle', unit: 'pce', price: 0, maxWeightKg: 0, compatibility: 'both' });
+    setAccForm({ name: '', type: 'handle', unit: 'pce', price: 0, maxWeightKg: 0, compatibility: 'both', imageUrl: '' });
   };
 
   const handleLoadSiegeniaPack = () => {
@@ -2109,8 +2132,62 @@ const Settings: React.FC<SettingsProps> = ({
                                     <span className="text-xs">{t(lang, 'unitMeter')}</span>
                                 </label>
                             </div>
+                            {/* Parça Görseli (İmalat & Malzeme Analizi çıktıları için) */}
+                            <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 flex items-center gap-3">
+                                <div className="w-14 h-14 rounded-lg border border-slate-700 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                                    {(accForm.imageUrl || (editingAccId ? customAccessoryImages[editingAccId] : '')) ? (
+                                        <img
+                                            src={accForm.imageUrl || (editingAccId ? customAccessoryImages[editingAccId] : '')}
+                                            alt={accForm.name || 'accessory'}
+                                            className="w-full h-full object-contain p-0.5"
+                                        />
+                                    ) : (
+                                        <Camera size={20} className="text-slate-400" />
+                                    )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <div className="text-xs font-bold text-slate-200">
+                                        {lang === 'tr' ? 'Parça / Ürün Görseli' : 'Part / Product Image'}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500">
+                                        {lang === 'tr' ? 'İmalat Listesi ve Malzeme Analizi çıktılarında görünür.' : 'Shown in Production List & Material Analysis.'}
+                                    </div>
+                                    <div className="flex items-center gap-2 mt-1.5">
+                                        <label className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold rounded-lg cursor-pointer flex items-center gap-1 transition-colors">
+                                            <Upload size={12} />
+                                            {lang === 'tr' ? 'Görsel Seç' : 'Upload'}
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                className="hidden"
+                                                onChange={async (e) => {
+                                                    const file = e.target.files?.[0];
+                                                    if (!file) return;
+                                                    try {
+                                                        const res = await compressImageIfNeeded(file);
+                                                        setAccForm(prev => ({ ...prev, imageUrl: res.base64 }));
+                                                    } catch {}
+                                                    e.target.value = '';
+                                                }}
+                                            />
+                                        </label>
+                                        {(accForm.imageUrl || (editingAccId ? customAccessoryImages[editingAccId] : '')) && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setAccForm(prev => ({ ...prev, imageUrl: '' }));
+                                                    if (editingAccId) handleAccessoryImageCleared(editingAccId);
+                                                }}
+                                                className="px-2.5 py-1 bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white text-[11px] font-bold rounded-lg transition-colors"
+                                            >
+                                                {lang === 'tr' ? 'Kaldır' : 'Remove'}
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
                             <button onClick={handleSaveAcc} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition-all">{editingAccId ? t(lang, 'update') : t(lang, 'addAccessory')}</button>
-                            {editingAccId && <button onClick={() => setEditingAccId(null)} className="w-full bg-slate-800 text-slate-400 py-2 rounded-xl mt-2">{t(lang, 'cancel')}</button>}
+                            {editingAccId && <button onClick={() => { setEditingAccId(null); setAccForm({ name: '', type: 'handle', unit: 'pce', price: 0, maxWeightKg: 0, compatibility: 'both', imageUrl: '' }); }} className="w-full bg-slate-800 text-slate-400 py-2 rounded-xl mt-2">{t(lang, 'cancel')}</button>}
                         </div>
                     </div>
                 </div>
@@ -2255,18 +2332,60 @@ const Settings: React.FC<SettingsProps> = ({
                         </div>
                     </div>
 
-                    {accessories.map(acc => {
-                        const accImg = customAccessoryImages[acc.id] || '';
+                    {/* Arama & Kategori Filtresi */}
+                    <div className="bg-slate-900/70 border border-white/5 p-3 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap gap-1.5">
+                            {([
+                                { id: 'all', labelTr: 'Tümü', labelEn: 'All' },
+                                { id: 'hardware', labelTr: 'Aksesuar', labelEn: 'Hardware' },
+                                { id: 'gasket', labelTr: 'Fitil', labelEn: 'Gaskets' },
+                                { id: 'consumable', labelTr: 'Köşe / Sarf', labelEn: 'Corners / Cons.' },
+                            ] as const).map(f => (
+                                <button
+                                    key={f.id}
+                                    type="button"
+                                    onClick={() => setAccCategoryFilter(f.id)}
+                                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${accCategoryFilter === f.id ? 'bg-blue-600 text-white shadow' : 'bg-slate-800 text-slate-400 hover:text-white'}`}
+                                >
+                                    {lang === 'tr' ? f.labelTr : f.labelEn}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 flex-1 min-w-[180px] max-w-[260px]">
+                            <Search size={14} className="text-slate-500 shrink-0" />
+                            <input
+                                type="text"
+                                value={accSearch}
+                                onChange={(e) => setAccSearch(e.target.value)}
+                                placeholder={lang === 'tr' ? 'Aksesuar, fitil veya sarf ara...' : 'Search item...'}
+                                className="bg-transparent text-xs text-white focus:outline-none w-full"
+                            />
+                        </div>
+                    </div>
+
+                    {accessories
+                        .filter(acc => {
+                            if (accCategoryFilter === 'gasket' && acc.type !== 'gasket') return false;
+                            if (accCategoryFilter === 'consumable' && acc.type !== 'corner' && acc.type !== 'other') return false;
+                            if (accCategoryFilter === 'hardware' && (acc.type === 'gasket' || acc.type === 'corner')) return false;
+                            if (accSearch.trim()) {
+                                const q = accSearch.toLowerCase();
+                                return acc.name.toLowerCase().includes(q) || acc.id.toLowerCase().includes(q) || acc.type.toLowerCase().includes(q);
+                            }
+                            return true;
+                        })
+                        .map(acc => {
+                        const accImg = customAccessoryImages[acc.id] || acc.imageUrl || '';
                         return (
                             <div key={acc.id} className="bg-slate-900/50 border border-white/5 p-4 rounded-2xl flex justify-between items-center group hover:border-blue-500/30 transition-all">
-                                <div className="flex items-center gap-4">
+                                <div className="flex items-center gap-4 min-w-0">
                                     <button
                                         type="button"
                                         onClick={() => setAccessoryImageModal({ isOpen: true, accessory: acc })}
                                         className={`w-12 h-12 rounded-xl border flex items-center justify-center overflow-hidden transition-all shrink-0 ${
                                             accImg 
-                                                ? 'border-blue-500/30 bg-white hover:border-blue-500' 
-                                                : 'border-white/5 bg-slate-950/60 hover:bg-slate-950 text-slate-500 hover:text-slate-300'
+                                                ? 'border-blue-500/40 bg-white hover:border-blue-500' 
+                                                : 'border-white/10 bg-slate-950/60 hover:bg-slate-950 text-slate-500 hover:text-slate-300'
                                         }`}
                                         title={lang === 'tr' ? 'Resim Yükle / Gör' : 'Upload / View Image'}
                                     >
@@ -2276,15 +2395,22 @@ const Settings: React.FC<SettingsProps> = ({
                                             <Camera size={18} />
                                         )}
                                     </button>
-                                    <div>
-                                        <h3 className="font-bold text-white text-base leading-tight">{acc.name}</h3>
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <h3 className="font-bold text-white text-base leading-tight truncate">{acc.name}</h3>
+                                            {accImg && (
+                                                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                                    {lang === 'tr' ? 'Görsel Var' : 'Image'}
+                                                </span>
+                                            )}
+                                        </div>
                                         <p className="text-xs text-slate-500 uppercase font-black tracking-widest mt-1">
                                             {t(lang, acc.type as any)} • ${acc.price} / {t(lang, acc.unit === 'pce' ? 'unitPce' : 'unitMeter')} {acc.maxWeightKg ? `• ${acc.maxWeightKg}kg` : ''}
                                         </p>
                                     </div>
                                 </div>
-                                <div className="flex gap-2">
-                                    <button onClick={() => { setEditingAccId(acc.id); setAccForm(acc); }} className="p-3 bg-slate-800 rounded-xl text-slate-400 hover:text-white transition-colors" title={t(lang, 'edit')}><Edit2 size={16} /></button>
+                                <div className="flex gap-2 shrink-0">
+                                    <button onClick={() => { setEditingAccId(acc.id); setAccForm({ ...acc, imageUrl: accImg }); }} className="p-3 bg-slate-800 rounded-xl text-slate-400 hover:text-white transition-colors" title={t(lang, 'edit')}><Edit2 size={16} /></button>
                                     {onDeleteAccessory && (
                                         <button onClick={() => setDeleteConfirm({ type: 'accessory', id: acc.id })} className="p-3 bg-red-600/10 hover:bg-red-600 text-red-100 hover:text-white rounded-xl transition-all" title={lang === 'tr' ? 'Sil' : 'Delete'}><Trash2 size={16} /></button>
                                     )}
@@ -2292,6 +2418,69 @@ const Settings: React.FC<SettingsProps> = ({
                             </div>
                         );
                     })}
+
+                    {/* Standart Fitil & Sarf Malzeme Görselleri */}
+                    <div className="bg-slate-900/70 border border-white/10 rounded-2xl p-5 space-y-3 mt-4">
+                        <div>
+                            <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                                <Camera size={16} className="text-amber-400" />
+                                {lang === 'tr' ? 'Standart Fitil & Sarf Malzeme Görselleri' : 'Standard Gasket & Consumable Images'}
+                            </h3>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                                {lang === 'tr'
+                                    ? 'Otomatik hesaplanan tahliye kapağı, köşe takozu, vida ve fitil satırlarına gerçek katalog görseli yükleyebilirsiniz.'
+                                    : 'Upload custom catalog images for auto-estimated drainage caps, corner cleats, screws, and gaskets.'}
+                            </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {STANDARD_WORKSHOP_PARTS.map(part => {
+                                const img = customAccessoryImages[part.code] || '';
+                                return (
+                                    <div key={part.code} className="flex items-center justify-between gap-3 bg-slate-950/70 border border-white/5 rounded-xl p-2.5 hover:border-amber-500/30 transition-all">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => setAccessoryImageModal({
+                                                    isOpen: true,
+                                                    accessory: {
+                                                        id: part.code,
+                                                        name: `${part.code} — ${lang === 'tr' ? part.nameTr : part.nameEn}`,
+                                                        type: part.code.startsWith('FIT-') ? 'gasket' : 'corner',
+                                                        unit: part.code.startsWith('FIT-') ? 'meter' : 'pce',
+                                                        price: 0,
+                                                    }
+                                                })}
+                                                className={`w-11 h-11 rounded-lg border flex items-center justify-center overflow-hidden shrink-0 ${img ? 'bg-white border-emerald-500/40' : 'bg-slate-900 border-white/10 text-slate-500 hover:text-amber-400'}`}
+                                                title={lang === 'tr' ? 'Görsel Yükle / Değiştir' : 'Upload / Change'}
+                                            >
+                                                {img ? <img src={img} alt={part.code} className="w-full h-full object-contain p-0.5" /> : <Camera size={16} />}
+                                            </button>
+                                            <div className="min-w-0">
+                                                <div className="text-[11px] font-mono font-bold text-white truncate">{part.code}</div>
+                                                <div className="text-[10px] text-slate-400 truncate">{lang === 'tr' ? part.nameTr : part.nameEn}</div>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setAccessoryImageModal({
+                                                isOpen: true,
+                                                accessory: {
+                                                    id: part.code,
+                                                    name: `${part.code} — ${lang === 'tr' ? part.nameTr : part.nameEn}`,
+                                                    type: part.code.startsWith('FIT-') ? 'gasket' : 'corner',
+                                                    unit: part.code.startsWith('FIT-') ? 'meter' : 'pce',
+                                                    price: 0,
+                                                }
+                                            })}
+                                            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold shrink-0 transition-colors ${img ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                                        >
+                                            {img ? (lang === 'tr' ? 'Değiştir' : 'Change') : (lang === 'tr' ? 'Yükle' : 'Upload')}
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
                 </div>
             </div>
         )}
@@ -3053,17 +3242,23 @@ const Settings: React.FC<SettingsProps> = ({
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (file && accessoryImageModal.accessory) {
-                    const reader = new FileReader();
-                    reader.onloadend = () => {
-                      if (typeof reader.result === 'string') {
-                        handleAccessoryImageUploaded(accessoryImageModal.accessory!.id, reader.result);
-                      }
-                    };
-                    reader.readAsDataURL(file);
+                    try {
+                      const compressed = await compressImageIfNeeded(file);
+                      handleAccessoryImageUploaded(accessoryImageModal.accessory.id, compressed.base64);
+                    } catch {
+                      const reader = new FileReader();
+                      reader.onloadend = () => {
+                        if (typeof reader.result === 'string' && accessoryImageModal.accessory) {
+                          handleAccessoryImageUploaded(accessoryImageModal.accessory.id, reader.result);
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }
                   }
+                  e.target.value = '';
                 }}
               />
             </div>

@@ -94,6 +94,7 @@ export interface Unit {
   selectedFrameProfile?: string;
   selectedSashProfile?: string;
   selectedMullionProfile?: string;
+  selectedAuxiliaryProfiles?: string[];
   selectedFrameProfileImage?: string;
   selectedSashProfileImage?: string;
   selectedMullionProfileImage?: string;
@@ -289,7 +290,7 @@ export interface AppData {
 export interface CatalogProfileItem {
   code: string;
   weight: number;
-  type: 'frame' | 'sash' | 'mullion';
+  type: 'frame' | 'sash' | 'mullion' | 'other';
   nameTr: string;
   nameEn: string;
 }
