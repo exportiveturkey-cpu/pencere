@@ -89,6 +89,12 @@ const BASE_PRINT_CSS = `
   .grid { display: grid; gap: 10px; }
   .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+  .col-span-1 { grid-column: span 1 / span 1; }
+  .col-span-2 { grid-column: span 2 / span 2; }
+  .col-span-3 { grid-column: span 3 / span 3; }
+  .shrink-0 { flex-shrink: 0; }
+  .relative { position: relative; }
   @media (min-width: 768px) {
     .md\\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .md\\:grid-cols-12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }

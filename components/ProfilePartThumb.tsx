@@ -34,7 +34,7 @@ interface ProfilePartThumbProps {
 
 const normCode = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/70th/, '70t');
 
-const inferCategory = (code = '', label = '', explicit?: PartThumbCategory): PartThumbCategory => {
+export const inferPartCategory = (code = '', label = '', explicit?: PartThumbCategory): PartThumbCategory => {
   if (explicit) return explicit;
   const s = `${code} ${label}`.toLowerCase();
   if (s.includes('fitil') || s.includes('gasket') || s.includes('bini') || s.includes('tozluk') || s.includes('fırça')) return 'gasket';
@@ -55,7 +55,57 @@ const inferCategory = (code = '', label = '', explicit?: PartThumbCategory): Par
   return 'auxiliary';
 };
 
-const FallbackTechnicalSvg: React.FC<{ category: PartThumbCategory; className?: string }> = ({ category, className = 'w-8 h-8' }) => {
+export const resolveProfileImageCandidates = (
+  code?: string,
+  system?: ProfileSystem,
+  customImagesMap?: Record<string, string>,
+  imageUrl?: string,
+  lookupKeys?: string[]
+): string[] => {
+  const cleanCode = (code || '').trim();
+  let preferredCustomSrc = '';
+
+  if (imageUrl) {
+    preferredCustomSrc = imageUrl;
+  } else {
+    if (customImagesMap) {
+      const keysToCheck = [cleanCode, ...(lookupKeys || [])].filter(k => k && k !== '-');
+      for (const rawKey of keysToCheck) {
+        if (customImagesMap[rawKey]) {
+          preferredCustomSrc = customImagesMap[rawKey];
+          break;
+        }
+        const targetNorm = normCode(rawKey);
+        if (!targetNorm) continue;
+        const found = Object.keys(customImagesMap).find(k => normCode(k) === targetNorm);
+        if (found && customImagesMap[found]) {
+          preferredCustomSrc = customImagesMap[found];
+          break;
+        }
+      }
+    }
+
+    if (!preferredCustomSrc && cleanCode && cleanCode !== '-' && system?.profileDrawings && system.profileDrawings.length > 0) {
+      const targetNorm = normCode(cleanCode);
+      const match = system.profileDrawings.find(d => normCode(d.code) === targetNorm);
+      if (match?.crossSectionUrl) preferredCustomSrc = match.crossSectionUrl;
+      else if (match?.planSectionUrl) preferredCustomSrc = match.planSectionUrl;
+    }
+  }
+
+  const list: string[] = [];
+  if (preferredCustomSrc) list.push(preferredCustomSrc);
+  if (cleanCode && cleanCode !== '-') {
+    const bare = cleanCode.replace(/^(KTR|ASAS|ASAŞ)\s+/i, '').trim();
+    list.push(`/profiles/${cleanCode}.png`);
+    if (bare !== cleanCode) list.push(`/profiles/${bare}.png`);
+    list.push(`/profiles/${cleanCode}.jpg`);
+    if (bare !== cleanCode) list.push(`/profiles/${bare}.jpg`);
+  }
+  return list;
+};
+
+export const FallbackTechnicalSvg: React.FC<{ category: PartThumbCategory; className?: string }> = ({ category, className = 'w-8 h-8' }) => {
   switch (category) {
     case 'frame':
       return (
@@ -173,46 +223,12 @@ export const ProfilePartThumb: React.FC<ProfilePartThumbProps> = ({
   className = '',
 }) => {
   const cleanCode = useMemo(() => (code || '').trim(), [code]);
-  const inferred = useMemo(() => inferCategory(cleanCode, label, category), [cleanCode, label, category]);
+  const inferred = useMemo(() => inferPartCategory(cleanCode, label, category), [cleanCode, label, category]);
 
-  // Resolve preferred custom/system image URL
-  const preferredCustomSrc = useMemo(() => {
-    if (imageUrl) return imageUrl;
-
-    if (customImagesMap) {
-      const keysToCheck = [cleanCode, ...(lookupKeys || [])].filter(k => k && k !== '-');
-      for (const rawKey of keysToCheck) {
-        if (customImagesMap[rawKey]) return customImagesMap[rawKey];
-        const targetNorm = normCode(rawKey);
-        if (!targetNorm) continue;
-        const found = Object.keys(customImagesMap).find(k => normCode(k) === targetNorm);
-        if (found && customImagesMap[found]) return customImagesMap[found];
-      }
-    }
-
-    if (cleanCode && cleanCode !== '-' && system?.profileDrawings && system.profileDrawings.length > 0) {
-      const targetNorm = normCode(cleanCode);
-      const match = system.profileDrawings.find(d => normCode(d.code) === targetNorm);
-      if (match?.crossSectionUrl) return match.crossSectionUrl;
-      if (match?.planSectionUrl) return match.planSectionUrl;
-    }
-
-    return '';
-  }, [imageUrl, cleanCode, lookupKeys, customImagesMap, system]);
-
-  const candidates = useMemo(() => {
-    const list: string[] = [];
-    if (preferredCustomSrc) list.push(preferredCustomSrc);
-    if (cleanCode && cleanCode !== '-') {
-      // Strip common brand prefix like "KTR " if present when looking up local PNG
-      const bare = cleanCode.replace(/^(KTR|ASAS|ASAŞ)\s+/i, '').trim();
-      list.push(`/profiles/${cleanCode}.png`);
-      if (bare !== cleanCode) list.push(`/profiles/${bare}.png`);
-      list.push(`/profiles/${cleanCode}.jpg`);
-      if (bare !== cleanCode) list.push(`/profiles/${bare}.jpg`);
-    }
-    return list;
-  }, [preferredCustomSrc, cleanCode]);
+  const candidates = useMemo(
+    () => resolveProfileImageCandidates(cleanCode, system, customImagesMap, imageUrl, lookupKeys),
+    [cleanCode, system, customImagesMap, imageUrl, lookupKeys]
+  );
 
   const [candidateIdx, setCandidateIdx] = useState(0);
 
