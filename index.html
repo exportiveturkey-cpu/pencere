@@ -67,40 +67,40 @@
         cursor: pointer;
       }
 
-      /* RICH HIGH-CONTRAST DARK MODE (Deep Anthracite / Slate) */
-      html.dark, html.dark body, body:not(.light-theme) {
-        background-color: #0b1329 !important; /* Deep Rich Dark Anthracite Canvas */
-        color: #f8fafc !important;
-      }
+      /* RICH HIGH-CONTRAST DARK MODE (Deep Anthracite / Slate) - screen only so PDFs print clean white */
+      @media screen {
+        html.dark, html.dark body, body:not(.light-theme) {
+          background-color: #0b1329 !important; /* Deep Rich Dark Anthracite Canvas */
+          color: #f8fafc !important;
+        }
 
-      /* Dark mode card & panel backgrounds for sharp contrast */
-      .dark .bg-slate-950,
-      .dark .bg-slate-900,
-      body:not(.light-theme) .bg-slate-950,
-      body:not(.light-theme) .bg-slate-900 {
-        background-color: #0f172a !important; /* Deep Slate 900 Card Background */
-        border-color: #1e293b !important;
-      }
+        .dark .bg-slate-950,
+        .dark .bg-slate-900,
+        body:not(.light-theme) .bg-slate-950,
+        body:not(.light-theme) .bg-slate-900 {
+          background-color: #0f172a !important; /* Deep Slate 900 Card Background */
+          border-color: #1e293b !important;
+        }
 
-      .dark .bg-slate-800,
-      .dark .bg-slate-800\/50,
-      .dark .bg-slate-800\/80,
-      .dark .bg-slate-800\/90,
-      body:not(.light-theme) .bg-slate-800,
-      body:not(.light-theme) .bg-slate-800\/50,
-      body:not(.light-theme) .bg-slate-800\/80,
-      body:not(.light-theme) .bg-slate-800\/90 {
-        background-color: #1e293b !important; /* Rich Dark Elevated Panel */
-        border-color: #334155 !important;
-      }
+        .dark .bg-slate-800,
+        .dark .bg-slate-800\/50,
+        .dark .bg-slate-800\/80,
+        .dark .bg-slate-800\/90,
+        body:not(.light-theme) .bg-slate-800,
+        body:not(.light-theme) .bg-slate-800\/50,
+        body:not(.light-theme) .bg-slate-800\/80,
+        body:not(.light-theme) .bg-slate-800\/90 {
+          background-color: #1e293b !important; /* Rich Dark Elevated Panel */
+          border-color: #334155 !important;
+        }
 
-      /* Dark mode Modal Overlay */
-      .dark .bg-black\/80,
-      .dark .bg-slate-950\/80,
-      body:not(.light-theme) .bg-black\/80,
-      body:not(.light-theme) .bg-slate-950\/80 {
-        background-color: rgba(11, 19, 41, 0.85) !important;
-        backdrop-filter: blur(8px) !important;
+        .dark .bg-black\/80,
+        .dark .bg-slate-950\/80,
+        body:not(.light-theme) .bg-black\/80,
+        body:not(.light-theme) .bg-slate-950\/80 {
+          background-color: rgba(11, 19, 41, 0.85) !important;
+          backdrop-filter: blur(8px) !important;
+        }
       }
 
       /* LIGHT THEME SPECIFIC OVERRIDES (Crisp, High-Contrast Light Theme) */
@@ -255,8 +255,12 @@
       /* PRINT OPTIMIZATIONS */
       @media print {
         @page {
-          margin: 10mm;
+          margin: 8mm;
           size: A4 portrait;
+        }
+        * {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
         }
         html, body, #root, #root > div {
           height: auto !important;
@@ -269,7 +273,7 @@
           color: black !important;
         }
         /* ensure the main scrolling elements do not lock scrolling/display */
-        .overflow-y-auto {
+        .overflow-y-auto, .overflow-hidden, .overflow-x-auto {
           overflow: visible !important;
           height: auto !important;
           min-height: 0 !important;
@@ -315,9 +319,6 @@
           height: auto !important;
           width: auto !important;
         }
-        .flex {
-          display: flex !important;
-        }
         /* Reset root layout flex/height to block to allow natural page breaks */
         .flex.h-full.bg-slate-950, 
         .flex-1.flex.flex-col.h-full {
@@ -341,13 +342,17 @@
         .print\:border-slate-200 {
           border-color: #e2e8f0 !important;
         }
-        .avoid-break, .print\:break-inside-avoid {
+        .avoid-break, .break-inside-avoid, .print\:break-inside-avoid {
           page-break-inside: avoid !important;
           break-inside: avoid-page !important;
         }
         .break-before-page, .print\:break-before-page {
           page-break-before: always !important;
           break-before: page !important;
+        }
+        .break-after-page, .print\:break-after-page {
+          page-break-after: always !important;
+          break-after: page !important;
         }
         #printable-glasstool-annex {
           width: 100% !important;

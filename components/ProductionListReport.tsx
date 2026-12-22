@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Unit, ProfileSystem, Accessory, Language, isDoorUnit } from '../types';
 import {
   KURTOGLU_58T_CATALOG,
@@ -15,7 +15,8 @@ import {
   extractUnitProductionData,
   ProductionPiece,
 } from './NumberedElevationSVG';
-import { Printer, ClipboardCheck, Filter, Eye } from 'lucide-react';
+import { printElementViaIframe, downloadElementAsHtml, downloadCsv } from '../services/printService';
+import { Printer, ClipboardCheck, Filter, Eye, Download, FileSpreadsheet, Loader2 } from 'lucide-react';
 
 interface ProductionListReportProps {
   units: Unit[];
@@ -125,6 +126,8 @@ export const ProductionListReport: React.FC<ProductionListReportProps> = ({
   const [selectedUnitId, setSelectedUnitId] = useState<string>('all');
   const [viewPerspective, setViewPerspective] = useState<'interior' | 'exterior'>('interior');
   const [includeQcPage, setIncludeQcPage] = useState<boolean>(true);
+  const [isExportingHtml, setIsExportingHtml] = useState<boolean>(false);
+  const printAreaRef = useRef<HTMLDivElement>(null);
   const [responsiblePerson, setResponsiblePerson] = useState<string>(() => {
     try {
       return localStorage.getItem('alumetric_saw_operator') || '';
@@ -132,6 +135,72 @@ export const ProductionListReport: React.FC<ProductionListReportProps> = ({
       return '';
     }
   });
+
+  const safeFileBase = useMemo(() => {
+    const clean = (projectName || 'Proje').replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ_-]+/g, '_').replace(/^_+|_+$/g, '');
+    return `Imalat_Listesi_${clean || 'Proje'}`;
+  }, [projectName]);
+
+  const handlePrint = () => {
+    if (!printAreaRef.current) {
+      window.print();
+      return;
+    }
+    printElementViaIframe(printAreaRef.current, `${projectName} — İmalat Listesi`);
+  };
+
+  const handleDownloadHtml = async () => {
+    if (!printAreaRef.current || isExportingHtml) return;
+    setIsExportingHtml(true);
+    try {
+      await downloadElementAsHtml(
+        printAreaRef.current,
+        `${safeFileBase}.html`,
+        `${projectName} — İmalat Listesi`,
+        lang === 'tr' ? 'Yazdır / PDF Kaydet' : 'Print / Save PDF'
+      );
+    } finally {
+      setIsExportingHtml(false);
+    }
+  };
+
+  const handleDownloadCsv = () => {
+    const headers =
+      lang === 'tr'
+        ? ['Poz', 'Bölüm', 'No', 'Yön', 'Adet', 'Kod', 'Açıklama', 'Sol Açı', 'Sağ Açı', 'Ölçü / En [mm]', 'Boy [mm]', 'Renk']
+        : ['Unit', 'Section', 'No', 'Pos', 'Qty', 'Code', 'Description', 'Left Angle', 'Right Angle', 'Len / W [mm]', 'H [mm]', 'Color'];
+    const rows: (string | number)[][] = [];
+
+    displayedUnits.forEach(unit => {
+      const sys = getSystemForUnit(unit, systems);
+      const d = extractUnitProductionData(unit, sys);
+      const qty = unit.quantity || 1;
+      const color = unit.specificColor || unit.color || 'RAL';
+
+      d.pieces.forEach(p => {
+        const sec =
+          p.group === 'frame' ? (lang === 'tr' ? 'Kasa' : 'Frame') :
+          p.group === 'mullion' ? (lang === 'tr' ? 'Orta Kayıt' : 'Mullion') :
+          p.group === 'sash' ? (lang === 'tr' ? 'Kanat' : 'Sash') :
+          (lang === 'tr' ? 'Cam Çıtası' : 'Glazing Bead');
+        const noLabel = p.group === 'bead' ? `Ç${p.pieceNumber - 100}` : String(p.pieceNumber);
+        const desc = getCatalogName(p.code, lang === 'tr' ? p.labelTr : p.labelEn, lang);
+        rows.push([unit.name, sec, noLabel, p.orientation, qty, p.code, desc, `${p.angleLeft}°`, `${p.angleRight}°`, p.length, '', color]);
+      });
+
+      if (unit.includeGlass !== false) {
+        d.glasses.forEach(g => {
+          rows.push([unit.name, lang === 'tr' ? 'Cam' : 'Glass', g.paneCode, g.isOpening ? (lang === 'tr' ? 'Kanat' : 'Sash') : (lang === 'tr' ? 'Sabit' : 'Fixed'), qty, g.paneCode, g.type, '-', '-', g.width, g.height, '']);
+        });
+      }
+
+      (unit.selectedAuxiliaryProfiles || []).forEach(code => {
+        rows.push([unit.name, lang === 'tr' ? 'Yardımcı Profil' : 'Auxiliary', '-', '-', qty, code, getCatalogName(code, code, lang), '-', '-', '', '', color]);
+      });
+    });
+
+    downloadCsv(`${safeFileBase}.csv`, headers, rows);
+  };
 
   const mergedCustomImages = useMemo(() => {
     const merged: Record<string, string> = {};
@@ -348,15 +417,39 @@ export const ProductionListReport: React.FC<ProductionListReportProps> = ({
           </div>
 
           <button
-            onClick={() => window.print()}
+            type="button"
+            onClick={handleDownloadCsv}
+            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-700 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs shadow transition-all"
+            title={lang === 'tr' ? 'Excel uyumlu CSV dosyası indir' : 'Download Excel-compatible CSV'}
+          >
+            <FileSpreadsheet size={15} />
+            {lang === 'tr' ? 'Excel (CSV)' : 'Excel (CSV)'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadHtml}
+            disabled={isExportingHtml}
+            className="flex items-center gap-1.5 px-3 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white font-bold rounded-xl text-xs shadow transition-all"
+            title={lang === 'tr' ? 'Tüm çizim ve görselleri gömülü tek dosya indir (internetsiz yazdırmaya hazır)' : 'Download offline-ready printable A4 HTML'}
+          >
+            {isExportingHtml ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+            {lang === 'tr' ? 'Çıktı Dosyası İndir' : 'Download Printable'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrint}
             className="flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl text-xs shadow-lg transition-all"
           >
             <Printer size={16} />
-            {lang === 'tr' ? 'PDF Kaydet / Yazdır' : 'Save PDF / Print'}
+            {lang === 'tr' ? 'Yazdır / PDF Kaydet' : 'Print / Save PDF'}
           </button>
         </div>
       </div>
 
+      {/* PRINTABLE WRAPPER */}
+      <div id="imalat-listesi-printable" ref={printAreaRef} className="space-y-6 print:space-y-0">
       {/* PER-UNIT A4 SHEETS */}
       {displayedUnits.map((unit, uIdx) => {
         const system = getSystemForUnit(unit, systems);
@@ -980,6 +1073,7 @@ export const ProductionListReport: React.FC<ProductionListReportProps> = ({
           </div>
         </section>
       )}
+      </div>
     </div>
   );
 };

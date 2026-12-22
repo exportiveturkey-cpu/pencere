@@ -328,7 +328,7 @@ const translations: Record<Language, Record<TranslationKey, string>> = {
   },
   tr: {
     selectMachine: 'İşlem Yapılacak Makineyi Seçiniz',
-    materialSummary: 'Malzeme İcmali (BOM)',
+    materialSummary: 'Malzeme Listesi (BOM)',
     profilesSummary: 'Alüminyum Profil İcmali',
     accessoriesSummary: 'Aksesuar ve Donanım İcmali',
     totalQty: 'Toplam Adet',
