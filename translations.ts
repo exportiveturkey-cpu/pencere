@@ -329,8 +329,8 @@ const translations: Record<Language, Record<TranslationKey, string>> = {
   tr: {
     selectMachine: 'İşlem Yapılacak Makineyi Seçiniz',
     materialSummary: 'Malzeme Listesi (BOM)',
-    profilesSummary: 'Alüminyum Profil İcmali',
-    accessoriesSummary: 'Aksesuar ve Donanım İcmali',
+    profilesSummary: 'Alüminyum Profil Listesi',
+    accessoriesSummary: 'Aksesuar ve Donanım Listesi',
     totalQty: 'Toplam Adet',
     totalMeters: 'Toplam Metraj',
     noKeyContact: "Anahtarınız yok mu? İletişim: alumetric@alumetric.net",
