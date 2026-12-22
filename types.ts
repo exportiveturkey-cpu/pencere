@@ -24,6 +24,32 @@ export interface Project {
   updatedAt?: number;
 }
 
+export type BankCurrency = 'TRY' | 'USD' | 'EUR' | 'GBP';
+
+export interface BankAccount {
+  id: string;
+  bankName: string;
+  branch?: string;
+  currency: BankCurrency;
+  iban: string;
+  accountNo?: string;
+  swiftCode?: string;
+}
+
+export interface CompanyBankInfo {
+  companyName?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  taxOffice?: string;
+  taxNumber?: string;
+  accountHolder?: string;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  validityDays?: string;
+  accounts: BankAccount[];
+}
+
 export interface ProfileBarConfig {
   mode: 'single' | 'mixed' | 'manual';
   lengthMm?: number; // Tek boy için (örn. 6000, 7000)

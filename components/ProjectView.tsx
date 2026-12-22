@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { Project, Unit, ProfileSystem, Language, Accessory, WindowNode, MachineConfig, Customer, ShadingItem, TrapezoidInputMethod, TrapezoidSpec, OvalMode, OvalSpec, OvalWingSide, isDoorUnit, ProfileBarConfig } from '../types';
-import { ArrowLeft, Edit2, Plus, Trash2, Printer, Sparkles, FileText, Loader2, Save, Layers, Wrench, Cpu, Download, Box, BoxSelect, LayoutGrid, Scissors, Droplets, AlertCircle, Globe, Image as ImageIcon, ScanSearch, Ruler, Maximize2, FileCheck, DollarSign, Package, ChevronDown, Sun, Moon, Share2, ClipboardCheck, Sliders, Eye, Upload, Trash, Wand2, Brain, Palette, MessageSquare, Move, ExternalLink, CheckCircle2, PlusCircle, RefreshCw, Copy, X } from 'lucide-react';
+import { Project, Unit, ProfileSystem, Language, Accessory, WindowNode, MachineConfig, Customer, ShadingItem, TrapezoidInputMethod, TrapezoidSpec, OvalMode, OvalSpec, OvalWingSide, isDoorUnit, ProfileBarConfig, CompanyBankInfo } from '../types';
+import { ArrowLeft, Edit2, Plus, Trash2, Printer, Sparkles, FileText, Loader2, Save, Layers, Wrench, Cpu, Download, Box, BoxSelect, LayoutGrid, Scissors, Droplets, AlertCircle, Globe, Image as ImageIcon, ScanSearch, Ruler, Maximize2, FileCheck, DollarSign, Package, ChevronDown, Sun, Moon, Share2, ClipboardCheck, Sliders, Eye, Upload, Trash, Wand2, Brain, Palette, MessageSquare, Move, ExternalLink, CheckCircle2, PlusCircle, RefreshCw, Copy, X, Landmark } from 'lucide-react';
 import { t } from '../translations';
 import Visualizer, { getViewBoxWithDimensions } from './Visualizer';
 import OptimizationReport from './OptimizationReport';
@@ -30,6 +30,14 @@ import { cloud_saveProductTypes, cloud_getProductTypes } from '../services/authS
 import { PlanKesitSVG, BoyKesitSVG } from './CadSections';
 import { GlassToolManager, GlassToolPrintAnnex } from './GlassToolReportAnnex';
 import { WorkshopSawReport } from './WorkshopSawReport';
+import {
+  CompanyBankEditor,
+  ProformaBankSection,
+  loadCompanyBankInfo,
+  saveCompanyBankInfo,
+  hasAnyCompanyDetails,
+  SHOW_BANK_INFO_STORAGE_KEY,
+} from './CompanyBankInfoSection';
 
 const sortQuadrilateralPoints = (pts: any) => pts;
 const getPerspectiveTransform = (src: any, dst: any) => "matrix(1, 0, 0, 1, 0, 0)";
@@ -2787,6 +2795,22 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     return localStorage.getItem('alucraft_company_logo') || null;
   });
 
+  const [companyBankInfo, setCompanyBankInfo] = useState<CompanyBankInfo>(() => loadCompanyBankInfo());
+  const [showBankInfo, setShowBankInfo] = useState<boolean>(() => {
+    return localStorage.getItem(SHOW_BANK_INFO_STORAGE_KEY) !== 'false';
+  });
+  const [showBankEditor, setShowBankEditor] = useState<boolean>(false);
+
+  const handleSaveBankInfo = (next: CompanyBankInfo) => {
+    setCompanyBankInfo(next);
+    saveCompanyBankInfo(next);
+  };
+
+  const handleToggleBankInfo = (checked: boolean) => {
+    setShowBankInfo(checked);
+    localStorage.setItem(SHOW_BANK_INFO_STORAGE_KEY, checked ? 'true' : 'false');
+  };
+
   const handleToggleCostDetails = (checked: boolean) => {
     setShowCostDetails(checked);
     localStorage.setItem('alucraft_show_cost_details', checked ? 'true' : 'false');
@@ -3997,7 +4021,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 </div>
                             </div>
                         </div>
-                        <div className="flex items-center gap-4 flex-wrap lg:flex-nowrap">
+                        <div className="flex items-center gap-3 flex-wrap">
                             {/* Logo Uploader Widget */}
                             <div className="flex items-center gap-3 bg-slate-950 px-4 py-2 rounded-xl border border-slate-800">
                                 <span className="text-xs font-bold text-slate-450">{lang === 'tr' ? 'Logo:' : 'Logo:'}</span>
@@ -4062,11 +4086,47 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 </span>
                             </label>
 
+                            <label className="flex items-center gap-2 cursor-pointer select-none bg-slate-950 px-4 py-2.5 rounded-xl border border-slate-800 hover:border-slate-700 transition" title={lang === 'tr' ? 'Teklif çıktısında banka ve ödeme bilgilerini gösterir' : 'Show bank and payment details on the proposal print'}>
+                                <input
+                                    type="checkbox"
+                                    checked={showBankInfo}
+                                    onChange={e => handleToggleBankInfo(e.target.checked)}
+                                    className="rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-0 focus:ring-offset-0 w-4 h-4 cursor-pointer"
+                                />
+                                <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                                    <Landmark size={14} className={showBankInfo ? "text-amber-400" : "text-slate-500"} />
+                                    {lang === 'tr' ? 'Banka Bilgileri' : 'Bank Details'}
+                                </span>
+                            </label>
+
+                            <button
+                                type="button"
+                                onClick={() => setShowBankEditor(prev => !prev)}
+                                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                                    showBankEditor
+                                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                                        : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700'
+                                }`}
+                            >
+                                <Landmark size={15} className="text-amber-400" />
+                                {lang === 'tr' ? 'Firma & Banka Gir' : 'Edit Bank Info'}
+                            </button>
+
                             <button onClick={() => window.print()} className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all shadow-lg border border-transparent cursor-pointer">
                                 <Printer size={15} /> {t(lang, 'exportPdf')}
                             </button>
                         </div>
                     </div>
+
+                    {/* Collapsible Company, Bank & Proforma Editor */}
+                    {showBankEditor && (
+                        <CompanyBankEditor
+                            info={companyBankInfo}
+                            onSave={handleSaveBankInfo}
+                            onClose={() => setShowBankEditor(false)}
+                            lang={lang}
+                        />
+                    )}
 
                     {/* Şişecam GlassTool PDF Report Proposal Annex Manager */}
                     <GlassToolManager 
@@ -4117,6 +4177,30 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                     <p className="text-slate-500 font-bold uppercase tracking-widest text-[11px] sm:text-xs flex items-center gap-2">
                                         <Globe size={14} className="text-blue-600 shrink-0" /> ALUMETRIC Engineering Suite • {project.date}
                                     </p>
+                                    {showBankInfo && hasAnyCompanyDetails(companyBankInfo) && (
+                                        <div className="mt-3 pt-2.5 border-t border-slate-200 text-[11px] text-slate-600 space-y-0.5 max-w-md">
+                                            {companyBankInfo.companyName?.trim() && (
+                                                <div className="font-black text-slate-900 uppercase tracking-tight">
+                                                    {companyBankInfo.companyName}
+                                                </div>
+                                            )}
+                                            {companyBankInfo.address?.trim() && (
+                                                <div className="text-slate-600">{companyBankInfo.address}</div>
+                                            )}
+                                            {(companyBankInfo.phone?.trim() || companyBankInfo.email?.trim()) && (
+                                                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-slate-500 font-medium">
+                                                    {companyBankInfo.phone?.trim() && <span>Tel: {companyBankInfo.phone}</span>}
+                                                    {companyBankInfo.email?.trim() && <span>{companyBankInfo.email}</span>}
+                                                </div>
+                                            )}
+                                            {(companyBankInfo.taxOffice?.trim() || companyBankInfo.taxNumber?.trim()) && (
+                                                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-slate-500 font-mono text-[10.5px]">
+                                                    {companyBankInfo.taxOffice?.trim() && <span>V.D.: {companyBankInfo.taxOffice}</span>}
+                                                    {companyBankInfo.taxNumber?.trim() && <span>VKN: {companyBankInfo.taxNumber}</span>}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                             <div className="sm:text-right print:text-right">
@@ -5010,8 +5094,16 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                             </div>
                         )}
 
+                        {/* Company Bank Details & Proforma Terms */}
+                        <ProformaBankSection
+                            info={companyBankInfo}
+                            show={showBankInfo}
+                            onEdit={() => setShowBankEditor(true)}
+                            lang={lang}
+                        />
+
                         {/* Footer */}
-                        <div className="mt-20 pt-10 border-t border-slate-100 flex flex-col md:flex-row justify-between gap-6">
+                        <div className="mt-16 pt-10 border-t border-slate-100 flex flex-col md:flex-row justify-between gap-6">
                              <div className="w-56 text-center border-t border-slate-300 pt-4 flex flex-col items-center">
                                 <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t(lang, 'approve')}</div>
                                 <div className="text-[11px] text-slate-800 font-extrabold mt-1 uppercase">{project.clientSignatureName || project.client}</div>
