@@ -485,8 +485,8 @@ const getInitialNodeForTypology = (typologyId: string): WindowNode => {
         direction: 'vertical',
         splitRatio: [0.5, 0.5],
         children: [
-          { id: uuidv4(), type: 'glass', openingType: 'sliding' },
-          { id: uuidv4(), type: 'glass', openingType: 'fixed' }
+          { id: uuidv4(), type: 'glass', openingType: 'sliding-right' },
+          { id: uuidv4(), type: 'glass', openingType: 'sliding-left' }
         ]
       };
       
@@ -1933,15 +1933,22 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
           // Sliding symbol arrow
           if (type.includes('sliding')) {
             const arrowY = glassY + glassH / 2;
+            const pointsLeft = type === 'sliding-left';
             ctx.beginPath();
             ctx.moveTo(glassX + 15, arrowY);
             ctx.lineTo(glassX + glassW - 15, arrowY);
             ctx.stroke();
 
             ctx.beginPath();
-            ctx.moveTo(glassX + glassW - 20, arrowY - 3);
-            ctx.lineTo(glassX + glassW - 15, arrowY);
-            ctx.lineTo(glassX + glassW - 20, arrowY + 3);
+            if (pointsLeft) {
+              ctx.moveTo(glassX + 20, arrowY - 3);
+              ctx.lineTo(glassX + 15, arrowY);
+              ctx.lineTo(glassX + 20, arrowY + 3);
+            } else {
+              ctx.moveTo(glassX + glassW - 20, arrowY - 3);
+              ctx.lineTo(glassX + glassW - 15, arrowY);
+              ctx.lineTo(glassX + glassW - 20, arrowY + 3);
+            }
             ctx.fillStyle = arrowColor;
             ctx.fill();
           }
@@ -1996,7 +2003,8 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
           } else if (type.includes('sliding')) {
             // Handle
             if (shouldDrawHandle) {
-              ctx.fillRect(glassX + 6, glassY + glassH / 2 - 8, 2.5, 16);
+              const hx = type === 'sliding-left' ? glassX + glassW - 8.5 : glassX + 6;
+              ctx.fillRect(hx, glassY + glassH / 2 - 8, 2.5, 16);
             }
           }
         }
@@ -3890,14 +3898,19 @@ max="0.95"
                         ) : (
                           <div className="space-y-1.5">
                             <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">{t(lang, 'openingType')}</label>
-                            <select value={selectedNode?.openingType || 'fixed'} onChange={e => handleSetOpening(e.target.value)} className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none appearance-none">
+                            <select
+                              value={selectedNode?.openingType === 'sliding' ? 'sliding-right' : (selectedNode?.openingType || 'fixed')}
+                              onChange={e => handleSetOpening(e.target.value)}
+                              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none appearance-none"
+                            >
                               <option value="fixed">{t(lang, 'fixed')}</option>
+                              <option value="sliding-right">{lang === 'tr' ? 'Sürme (Sağa →)' : 'Sliding (Right →)'}</option>
+                              <option value="sliding-left">{lang === 'tr' ? 'Sürme (Sola ←)' : 'Sliding (Left ←)'}</option>
                               <option value="turn-left">{t(lang, 'turnLeft')}</option>
                               <option value="turn-right">{t(lang, 'turnRight')}</option>
                               <option value="tilt">{t(lang, 'tilt')}</option>
                               <option value="tilt-turn-left">{t(lang, 'tiltTurnLeft')}</option>
                               <option value="tilt-turn-right">{t(lang, 'tiltTurnRight')}</option>
-                              <option value="sliding">{t(lang, 'sliding')}</option>
                             </select>
                           </div>
                         )}

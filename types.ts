@@ -191,7 +191,7 @@ export interface WindowNode {
   direction?: SplitDirection;
   children?: WindowNode[];
   splitRatio?: number[];
-  openingType?: 'fixed' | 'turn-left' | 'turn-right' | 'tilt' | 'tilt-turn-left' | 'tilt-turn-right' | 'sliding';
+  openingType?: 'fixed' | 'turn-left' | 'turn-right' | 'tilt' | 'tilt-turn-left' | 'tilt-turn-right' | 'sliding' | 'sliding-left' | 'sliding-right';
   handlePosition?: 'left' | 'right' | 'bottom'; 
 }
 

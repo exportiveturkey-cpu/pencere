@@ -227,7 +227,13 @@ const Visualizer: React.FC<VisualizerProps> = ({
     let hy = gy + gh / 2 - finalH / 2;
     let isLeft = false;
 
-    if (type.includes('left')) {
+    if (type === 'sliding-left') {
+      hx = gx + gw - finalOffset - 10; // Sola sürmede kulp sağ kenarda
+      isLeft = true;
+    } else if (type === 'sliding-right' || type === 'sliding') {
+      hx = gx + finalOffset + 10; // Sağa sürmede kulp sol kenarda
+      isLeft = false;
+    } else if (type.includes('left')) {
       hx = gx + gw - finalOffset;
       isLeft = true;
     } else if (type.includes('right')) {
@@ -360,15 +366,21 @@ const Visualizer: React.FC<VisualizerProps> = ({
     const weight = 2.2;
     const symbols = [];
     
-    // Sürme (Sliding) Sembolü - OK Çizimi
+    // Sürme (Sliding) Sembolü - Sağa / Sola OK Çizimi
     if (type.includes('sliding')) {
       const arrowY = gy + gh / 2;
-      const arrowXStart = gx + 25;
-      const arrowXEnd = gx + gw - 25;
+      const pad = Math.min(25, gw * 0.14);
+      const arrowXStart = gx + pad;
+      const arrowXEnd = gx + gw - pad;
       const headSize = 10;
+      const pointsLeft = type === 'sliding-left';
       
       symbols.push(<line key="s1" x1={arrowXStart} y1={arrowY} x2={arrowXEnd} y2={arrowY} stroke={color} strokeWidth={weight} />);
-      symbols.push(<path key="s2" d={`M ${arrowXEnd - headSize} ${arrowY - headSize/2} L ${arrowXEnd} ${arrowY} L ${arrowXEnd - headSize} ${arrowY + headSize/2}`} fill="none" stroke={color} strokeWidth={weight} />);
+      if (pointsLeft) {
+        symbols.push(<path key="s2" d={`M ${arrowXStart + headSize} ${arrowY - headSize/2} L ${arrowXStart} ${arrowY} L ${arrowXStart + headSize} ${arrowY + headSize/2}`} fill="none" stroke={color} strokeWidth={weight} />);
+      } else {
+        symbols.push(<path key="s2" d={`M ${arrowXEnd - headSize} ${arrowY - headSize/2} L ${arrowXEnd} ${arrowY} L ${arrowXEnd - headSize} ${arrowY + headSize/2}`} fill="none" stroke={color} strokeWidth={weight} />);
+      }
     }
 
     // Yandan açılım çizgileri
