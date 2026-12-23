@@ -366,20 +366,67 @@ const Visualizer: React.FC<VisualizerProps> = ({
     const weight = 2.2;
     const symbols = [];
     
-    // Sürme (Sliding) Sembolü - Sağa / Sola OK Çizimi
+    // Sürme (Sliding) Sembolü - LogiKal Stili (kısa dikey kuyruklu, kapalı üçgen uçlu ok)
     if (type.includes('sliding')) {
-      const arrowY = gy + gh / 2;
-      const pad = Math.min(25, gw * 0.14);
-      const arrowXStart = gx + pad;
-      const arrowXEnd = gx + gw - pad;
-      const headSize = 10;
       const pointsLeft = type === 'sliding-left';
-      
-      symbols.push(<line key="s1" x1={arrowXStart} y1={arrowY} x2={arrowXEnd} y2={arrowY} stroke={color} strokeWidth={weight} />);
+      const arrowY = gy + gh / 2;
+      const cx = gx + gw / 2;
+      const halfSpan = Math.max(28, Math.min(gw * 0.24, 150));
+      const headLen = Math.max(14, Math.min(gw * 0.065, 30));
+      const headHalfH = headLen * 0.42;
+      const tailDrop = Math.max(18, Math.min(gh * 0.045, 42));
+      const strokeW = Math.max(2, Math.min(3.2, Math.min(gw, gh) * 0.0045));
+
       if (pointsLeft) {
-        symbols.push(<path key="s2" d={`M ${arrowXStart + headSize} ${arrowY - headSize/2} L ${arrowXStart} ${arrowY} L ${arrowXStart + headSize} ${arrowY + headSize/2}`} fill="none" stroke={color} strokeWidth={weight} />);
+        const tailX = cx + halfSpan;
+        const tipX = cx - halfSpan;
+        const baseX = tipX + headLen;
+        symbols.push(
+          <path
+            key="s-line"
+            d={`M ${tailX} ${arrowY + tailDrop} L ${tailX} ${arrowY} L ${baseX} ${arrowY}`}
+            fill="none"
+            stroke={color}
+            strokeWidth={strokeW}
+            strokeLinejoin="miter"
+            strokeLinecap="square"
+          />
+        );
+        symbols.push(
+          <polygon
+            key="s-head"
+            points={`${tipX},${arrowY} ${baseX},${arrowY - headHalfH} ${baseX},${arrowY + headHalfH}`}
+            fill={theme === 'dark' ? '#0f172a' : '#ffffff'}
+            stroke={color}
+            strokeWidth={strokeW}
+            strokeLinejoin="miter"
+          />
+        );
       } else {
-        symbols.push(<path key="s2" d={`M ${arrowXEnd - headSize} ${arrowY - headSize/2} L ${arrowXEnd} ${arrowY} L ${arrowXEnd - headSize} ${arrowY + headSize/2}`} fill="none" stroke={color} strokeWidth={weight} />);
+        const tailX = cx - halfSpan;
+        const tipX = cx + halfSpan;
+        const baseX = tipX - headLen;
+        symbols.push(
+          <path
+            key="s-line"
+            d={`M ${tailX} ${arrowY + tailDrop} L ${tailX} ${arrowY} L ${baseX} ${arrowY}`}
+            fill="none"
+            stroke={color}
+            strokeWidth={strokeW}
+            strokeLinejoin="miter"
+            strokeLinecap="square"
+          />
+        );
+        symbols.push(
+          <polygon
+            key="s-head"
+            points={`${tipX},${arrowY} ${baseX},${arrowY - headHalfH} ${baseX},${arrowY + headHalfH}`}
+            fill={theme === 'dark' ? '#0f172a' : '#ffffff'}
+            stroke={color}
+            strokeWidth={strokeW}
+            strokeLinejoin="miter"
+          />
+        );
       }
     }
 

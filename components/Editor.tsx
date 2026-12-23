@@ -1930,27 +1930,52 @@ const Editor: React.FC<EditorProps> = ({ unit: initialUnit, systems, accessories
 
           ctx.setLineDash([]); // reset dash
 
-          // Sliding symbol arrow
+          // Sliding symbol arrow (LogiKal style: L-tail + closed hollow triangle)
           if (type.includes('sliding')) {
             const arrowY = glassY + glassH / 2;
+            const cx = glassX + glassW / 2;
+            const halfSpan = Math.max(12, Math.min(glassW * 0.24, 38));
+            const headLen = Math.max(6, Math.min(glassW * 0.08, 10));
+            const headHalfH = headLen * 0.44;
+            const tailDrop = Math.max(7, Math.min(glassH * 0.05, 14));
             const pointsLeft = type === 'sliding-left';
-            ctx.beginPath();
-            ctx.moveTo(glassX + 15, arrowY);
-            ctx.lineTo(glassX + glassW - 15, arrowY);
-            ctx.stroke();
 
             ctx.beginPath();
             if (pointsLeft) {
-              ctx.moveTo(glassX + 20, arrowY - 3);
-              ctx.lineTo(glassX + 15, arrowY);
-              ctx.lineTo(glassX + 20, arrowY + 3);
+              const tailX = cx + halfSpan;
+              const tipX = cx - halfSpan;
+              const baseX = tipX + headLen;
+              ctx.moveTo(tailX, arrowY + tailDrop);
+              ctx.lineTo(tailX, arrowY);
+              ctx.lineTo(baseX, arrowY);
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.moveTo(tipX, arrowY);
+              ctx.lineTo(baseX, arrowY - headHalfH);
+              ctx.lineTo(baseX, arrowY + headHalfH);
+              ctx.closePath();
+              ctx.fillStyle = isDark ? '#0f172a' : '#e0f2fe';
+              ctx.fill();
+              ctx.stroke();
             } else {
-              ctx.moveTo(glassX + glassW - 20, arrowY - 3);
-              ctx.lineTo(glassX + glassW - 15, arrowY);
-              ctx.lineTo(glassX + glassW - 20, arrowY + 3);
+              const tailX = cx - halfSpan;
+              const tipX = cx + halfSpan;
+              const baseX = tipX - headLen;
+              ctx.moveTo(tailX, arrowY + tailDrop);
+              ctx.lineTo(tailX, arrowY);
+              ctx.lineTo(baseX, arrowY);
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.moveTo(tipX, arrowY);
+              ctx.lineTo(baseX, arrowY - headHalfH);
+              ctx.lineTo(baseX, arrowY + headHalfH);
+              ctx.closePath();
+              ctx.fillStyle = isDark ? '#0f172a' : '#e0f2fe';
+              ctx.fill();
+              ctx.stroke();
             }
-            ctx.fillStyle = arrowColor;
-            ctx.fill();
           }
 
           // Handles & Hinges
