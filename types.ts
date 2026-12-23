@@ -104,6 +104,7 @@ export interface Unit {
   rootNode: WindowNode;
   quantity: number;
   hasThreshold?: boolean;
+  hasFlyScreen?: boolean;
   includeGlass?: boolean;
   customGlassPrice?: number;
   selectedHandle?: string;

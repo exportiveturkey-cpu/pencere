@@ -23,7 +23,7 @@ import { GLASS_TYPES, COLOR_GROUPS, PROFILE_SYSTEMS } from '../constants';
 import { analyzeDrawing, generateSalesPitch, analyzeShadingImage, ShadingAnalysisResult } from '../services/geminiService';
 import { generateCNCCSV } from '../services/cncService';
 import { generateDXF, generateProjectDXF } from '../services/dxfService';
-import { getAggregatedGlassOrder, getAggregatedCuttingList, getProjectAccessorySummary, calculateProjectOptimization, SystemOptimization } from '../services/optimizationService';
+import { getAggregatedGlassOrder, getAggregatedCuttingList, getProjectAccessorySummary, calculateProjectOptimization, SystemOptimization, getQuoteUnitTechnicalSummary } from '../services/optimizationService';
 import { getColorPricePerKg, getActiveCurrency, getCurrencySymbol, getExchangeRate, getConvertedAccessoryPrice, getUnitSashLaborCounts } from '../services/priceCalculator';
 import { v4 as uuidv4 } from 'uuid';
 import { cloud_saveProductTypes, cloud_getProductTypes } from '../services/authService';
@@ -38,6 +38,8 @@ import {
   hasAnyCompanyDetails,
   SHOW_BANK_INFO_STORAGE_KEY,
 } from './CompanyBankInfoSection';
+import { resolveProfileHexColor } from '../services/ralColorService';
+import { SlidingTrackDiagram } from './SlidingTrackDiagram';
 
 const sortQuadrilateralPoints = (pts: any) => pts;
 const getPerspectiveTransform = (src: any, dst: any) => "matrix(1, 0, 0, 1, 0, 0)";
@@ -4253,6 +4255,22 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                     {project.units.map((unit, idx) => {
                                         const stats = getUnitStats(unit);
                                         const sys = getSystemForUnit(unit, systems);
+                                        const techSummary = getQuoteUnitTechnicalSummary(unit, sys, lang);
+                                        const profileHexColor = resolveProfileHexColor(unit.specificColor, unit.color);
+                                        const isSlidingUnit = sys?.type === 'sliding' || JSON.stringify(unit.rootNode || {}).includes('"sliding"');
+                                        const slidingLeafCount = (() => {
+                                          let count = 0;
+                                          const walk = (n?: WindowNode) => {
+                                            if (!n) return;
+                                            if (n.type === 'container' && n.children) n.children.forEach(walk);
+                                            else if (n.type !== 'void') count += 1;
+                                          };
+                                          walk(unit.rootNode);
+                                          return Math.max(2, count);
+                                        })();
+                                        const isDoorHardware =
+                                          isDoorUnit(unit) ||
+                                          (isSlidingUnit && /LS|HBSB|KALDIR|LIFT/i.test(sys?.name || ''));
                                         // Dynamic Profile Drawing Library Resolution
                                         const selectedFrameCode = unit.selectedFrameProfile;
                                         const selectedSashCode = unit.selectedSashProfile;
@@ -4355,6 +4373,25 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 <td className="py-6 px-2 print:py-2.5 print:px-1 align-top font-black text-slate-400 w-[5%] print:w-[5%]">#{(idx + 1).toString().padStart(2, '0')}</td>
                                                 <td className="py-6 px-2 print:py-2.5 print:px-1 align-top w-[40%] print:w-[42%]">
                                                     <div className="flex flex-col gap-1.5 max-w-[320px] print:max-w-[280px]">
+                                                        {/* View Perspective Label (LogiKal: içten görünüş) + RAL Color Swatch */}
+                                                        <div className="flex items-center justify-between gap-2 max-w-[290px] print:max-w-[280px] px-0.5">
+                                                            <span className="text-[11px] font-bold lowercase tracking-tight text-slate-800">
+                                                                {unit.viewPerspective === 'exterior'
+                                                                  ? (lang === 'tr' ? 'dıştan görünüş' : 'exterior view')
+                                                                  : (lang === 'tr' ? 'içten görünüş' : 'interior view')}
+                                                            </span>
+                                                            <span className="inline-flex items-center gap-1.5 text-[9.5px] font-bold text-slate-600">
+                                                                <span
+                                                                  className="w-3 h-3 rounded-sm border border-slate-500 inline-block shrink-0"
+                                                                  style={{ backgroundColor: profileHexColor }}
+                                                                  title={unit.specificColor || unit.color}
+                                                                />
+                                                                <span className="truncate max-w-[140px]">
+                                                                  {unit.specificColor || COLOR_GROUPS.find(c => c.id === unit.color)?.nameTr || unit.color}
+                                                                </span>
+                                                            </span>
+                                                        </div>
+
                                                         {/* Elevation drawing & side cross section */}
                                                         <div className="flex items-center gap-2">
                                                              {/* Elevation Front View */}
@@ -4387,7 +4424,24 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                                     className="w-full h-full max-h-full max-w-full"
                                                                     preserveAspectRatio="xMidYMid meet"
                                                                   >
-                                                                    <Visualizer node={unit.rootNode} width={unit.width} height={unit.height} system={sys || systems[0]} selectedNodeId={null} onSelectNode={() => {}} theme="light" shape={unit.shape} archHeight={unit.archHeight} hasThreshold={unit.hasThreshold} lang={lang} viewPerspective={unit.viewPerspective} unitType={unit.unitType} isDoor={isDoorUnit(unit)} />
+                                                                    <Visualizer
+                                                                      node={unit.rootNode}
+                                                                      width={unit.width}
+                                                                      height={unit.height}
+                                                                      system={sys || systems[0]}
+                                                                      selectedNodeId={null}
+                                                                      onSelectNode={() => {}}
+                                                                      theme="light"
+                                                                      shape={unit.shape}
+                                                                      archHeight={unit.archHeight}
+                                                                      hasThreshold={unit.hasThreshold}
+                                                                      lang={lang}
+                                                                      viewPerspective={unit.viewPerspective}
+                                                                      unitType={unit.unitType}
+                                                                      isDoor={isDoorUnit(unit)}
+                                                                      profileColorHex={profileHexColor}
+                                                                      showNetGlassDimensions={true}
+                                                                    />
                                                                   </svg>
                                                                 )}
                                                              </div>
@@ -4407,6 +4461,21 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                              </div>
                                                         </div>
 
+                                                        {/* Sliding Rail & Fly Screen (Sineklik) Schematic */}
+                                                        {isSlidingUnit && (
+                                                            <SlidingTrackDiagram
+                                                              leafCount={slidingLeafCount}
+                                                              hasFlyScreen={Boolean(unit.hasFlyScreen)}
+                                                              onToggleFlyScreen={(checked) => {
+                                                                const updatedUnits = project.units.map(u =>
+                                                                  u.id === unit.id ? { ...u, hasFlyScreen: checked } : u
+                                                                );
+                                                                onUpdateProject({ ...project, units: updatedUnits });
+                                                              }}
+                                                              lang={lang}
+                                                            />
+                                                        )}
+
                                                         {/* Plan Kesit (X-X yatay kesit) */}
                                                         <div className="w-full max-w-[290px] print:max-w-[280px] h-12 print:h-12 quote-plankesit-box bg-white rounded-xl border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden relative shadow-sm" style={{ height: '48px', maxHeight: '48px' }}>
                                                             {planSectionUrl ? (
@@ -4419,9 +4488,43 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                 </td>
                                                 <td className="py-6 px-2 print:py-2.5 print:px-1 align-top w-[28%] print:w-[28%]">
                                                     <div className="font-black text-slate-900 text-lg mb-1">{unit.name}</div>
-                                                    <div className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-4">
+                                                    <div className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-2.5">
                                                         {sys?.name} {sys?.materialType === 'pvc' && <span className="ml-1.5 px-1 bg-amber-500/10 text-amber-600 border border-amber-500/15 rounded text-[8px] font-extrabold tracking-normal">PVC</span>}
                                                     </div>
+
+                                                    {/* LogiKal-style Unit Technical Header (Ünite içeriği & Cam Çıtası) */}
+                                                    <div className="mb-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] leading-snug text-slate-800 space-y-1 max-w-[260px] print:bg-white print:border-slate-300">
+                                                        <div>
+                                                            <span className="font-black text-slate-900">{techSummary.elementTitle}</span>
+                                                            {techSummary.unitContent && (
+                                                                <>
+                                                                    {', '}
+                                                                    <span className="text-slate-600">{lang === 'tr' ? 'Ünite içeriği:' : 'Content:'}</span>{' '}
+                                                                    <span className="font-semibold text-slate-900">{techSummary.unitContent}</span>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                        <div>
+                                                            <span className="font-bold text-slate-600">{lang === 'tr' ? 'Cam Çıtası:' : 'Glazing Bead:'}</span>{' '}
+                                                            <span className="font-bold text-slate-900">{techSummary.glazingBeadType}</span>
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-2 pt-1 mt-1 border-t border-slate-200">
+                                                            <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wide">
+                                                                {lang === 'tr' ? 'Cam Payı (Glasanteil Ff)' : 'Glass Ratio (Ff)'}
+                                                            </span>
+                                                            <span
+                                                                className="font-mono font-black text-slate-900 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[10.5px]"
+                                                                title={`${techSummary.glassAreaSqm.toFixed(2)} m² / ${techSummary.frameAreaSqm.toFixed(2)} m²`}
+                                                            >
+                                                                {techSummary.glassRatioPct.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
+                                                            </span>
+                                                        </div>
+                                                        <div className="pt-0.5 text-[10.5px] text-slate-700">
+                                                            <span className="font-bold text-slate-900">{lang === 'tr' ? 'Cam Girişi:' : 'Glazing Entry:'}</span>{' '}
+                                                            <span>{techSummary.glassEntrySummary}</span>
+                                                        </div>
+                                                    </div>
+
                                                     <div className="space-y-1 mb-4">
                                                         <div className="text-xs text-slate-500 flex justify-between w-[240px] font-medium"><span>{lang === 'tr' ? 'Profil Sistemi' : 'Profile System'}:</span> <span className="font-bold text-blue-700">{sys?.name} {sys?.materialType === 'pvc' && ' (PVC)'}</span></div>
                                                         {unit.selectedAuxiliaryProfiles && unit.selectedAuxiliaryProfiles.length > 0 && (
@@ -4503,39 +4606,84 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                                          </div>
                                                     </div>
                                                     
-                                                    {/* Accessory Listing in Quotation */}
-                                                    {stats.selectedAccs.length > 0 && (
-                                                        <div className="mt-4 pt-4 border-t border-slate-100 space-y-2 max-w-xl">
-                                                            <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex justify-between">
-                                                                <span>{t(lang, 'accessories')}</span>
-                                                                {showCostDetails && <span>{lang === 'tr' ? `FİYAT (${currencySymbol})` : `PRICE (${currencySymbol})`}</span>}
+                                                    {/* Fly Screen (Sineklik) Quote Row for Sliding Units */}
+                                                    {isSlidingUnit && unit.hasFlyScreen && (
+                                                        <div className="mt-3 pt-2.5 border-t border-slate-200 text-xs">
+                                                            <div className="font-black text-slate-900">
+                                                                {lang === 'tr' ? 'Sineklik:' : 'Fly Screen:'}
                                                             </div>
-                                                            <div className="grid grid-cols-1 gap-1.5">
-                                                              {stats.selectedAccs.map((acc: any, aIdx: number) => (
-                                                                <div key={aIdx} className="text-xs text-slate-600 flex items-center justify-between gap-4">
-                                                                    <div className="flex items-start gap-2">
-                                                                        <span className="font-bold shrink-0 min-w-[85px] text-slate-500">{t(lang, acc.type)}:</span>
-                                                                        <span className="text-slate-800 font-semibold">{acc.name}</span>
-                                                                    </div>
-                                                                    {showCostDetails && (
-                                                                        <div className="text-slate-500 font-mono text-[11px] whitespace-nowrap text-right">
-                                                                            <span>
-                                                                                {acc.qty.toFixed(1)} {acc.unit === 'meter' ? t(lang, 'unitMeter') : t(lang, 'unitPce')} x {currencySymbol}{acc.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} = 
-                                                                            </span>
-                                                                            <span className="font-bold text-slate-900 ml-1">
-                                                                                {currencySymbol}{(acc.price * acc.qty).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                                            </span>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                              ))}
-                                                              {showCostDetails && <div className="flex justify-between border-t border-dashed border-slate-200 pt-1.5 mt-1 text-[11px] text-slate-500 font-bold">
-                                                                  <span>{t(lang, 'accessoryCost')}</span>
-                                                                  <span className="text-slate-900">{currencySymbol}{stats.accCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                                                </div>}
+                                                            <div className="text-slate-700 font-medium">
+                                                                {lang === 'tr' ? 'Sineklik / Güvenlikli sineklik' : 'Sliding / Security fly screen'}
                                                             </div>
                                                         </div>
                                                     )}
+
+                                                    {/* Window / Door Hardware Separation (LogiKal: Pencere Aksesuarı / Kapı Aksesuarı + Qty x Code) */}
+                                                    {stats.selectedAccs.length > 0 && (() => {
+                                                        const brandRegex = /\b(SIEGENIA|SIGENIA|ROTO|GIESSE|MASTER|WINKHAUS|GU|VORNE|KALE|HOPPE|HAUTAU|SOBINCO|FAPIM|STUBLINA|HS-300|LM5100|38C-01)\b/i;
+                                                        const detectedBrands = Array.from(new Set(
+                                                          stats.selectedAccs
+                                                            .map((a: any) => (a.name || '').match(brandRegex)?.[0]?.toUpperCase())
+                                                            .filter(Boolean)
+                                                        ));
+                                                        const seriesLabel = detectedBrands.length > 0 ? detectedBrands.join(' / ') : (lang === 'tr' ? 'LOCAL' : 'STANDARD');
+
+                                                        return (
+                                                            <div className="mt-3.5 pt-3 border-t border-slate-200 space-y-1.5 max-w-xl">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                                        <span className="text-[11px] font-black text-slate-900">
+                                                                            {isDoorHardware
+                                                                              ? (lang === 'tr' ? 'Kapı Aksesuarı:' : 'Door Hardware:')
+                                                                              : (lang === 'tr' ? 'Pencere Aksesuarı:' : 'Window Hardware:')}
+                                                                        </span>
+                                                                        <span className="text-[9.5px] font-mono font-black uppercase px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-700">
+                                                                            {seriesLabel}
+                                                                        </span>
+                                                                    </div>
+                                                                    {showCostDetails && (
+                                                                        <span className="text-[9.5px] font-black text-slate-400 uppercase tracking-wider">
+                                                                            {lang === 'tr' ? `FİYAT (${currencySymbol})` : `PRICE (${currencySymbol})`}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <div className="grid grid-cols-1 gap-1 pt-0.5">
+                                                                  {stats.selectedAccs.map((acc: any, aIdx: number) => {
+                                                                    const qtyLabel = acc.unit === 'meter'
+                                                                      ? `${acc.qty.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m x`
+                                                                      : `${Math.max(1, Math.round(acc.qty))} x`;
+                                                                    return (
+                                                                      <div key={aIdx} className="text-[11px] text-slate-700 flex items-start justify-between gap-3">
+                                                                          <div className="flex items-start gap-1.5 min-w-0">
+                                                                              <span className="font-mono font-black text-slate-900 shrink-0">{qtyLabel}</span>
+                                                                              <div className="min-w-0">
+                                                                                  <span className="font-semibold text-slate-800">{acc.name}</span>
+                                                                                  <span className="text-[9.5px] text-slate-400 ml-1.5">({t(lang, acc.type)})</span>
+                                                                              </div>
+                                                                          </div>
+                                                                          {showCostDetails && (
+                                                                              <div className="text-slate-500 font-mono text-[10.5px] whitespace-nowrap text-right shrink-0">
+                                                                                  <span>
+                                                                                      {acc.qty.toFixed(1)} {acc.unit === 'meter' ? t(lang, 'unitMeter') : t(lang, 'unitPce')} × {currencySymbol}{acc.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} =
+                                                                                  </span>
+                                                                                  <span className="font-bold text-slate-900 ml-1">
+                                                                                      {currencySymbol}{(acc.price * acc.qty).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                                                  </span>
+                                                                              </div>
+                                                                          )}
+                                                                      </div>
+                                                                    );
+                                                                  })}
+                                                                  {showCostDetails && (
+                                                                      <div className="flex justify-between border-t border-dashed border-slate-200 pt-1.5 mt-1 text-[11px] text-slate-500 font-bold">
+                                                                          <span>{t(lang, 'accessoryCost')}</span>
+                                                                          <span className="text-slate-900">{currencySymbol}{stats.accCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                                      </div>
+                                                                  )}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </td>
                                                 <td className="py-8 px-2 print:py-3 print:px-1 align-top text-center font-black text-xl print:text-sm text-slate-800 w-[8%] print:w-[8%]">{unit.quantity || 1}</td>
                                                 <td className="py-8 px-2 print:py-3 print:px-1 align-top text-right font-black text-lg print:text-xs text-slate-800 w-[11%] print:w-[11%] whitespace-nowrap">{currencySymbol}{stats.cost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>

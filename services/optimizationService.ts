@@ -1,5 +1,5 @@
 
-import { Unit, ProfileSystem, WindowNode, GlassType, UnitShape, Accessory, ProfileBarConfig } from '../types';
+import { Unit, ProfileSystem, WindowNode, GlassType, UnitShape, Accessory, ProfileBarConfig, isDoorUnit, Language } from '../types';
 import { GLASS_TYPES, PROFILE_SYSTEMS, KURTOGLU_70T_CATALOG, KURTOGLU_51LS_CATALOG, KURTOGLU_KTR64T_CATALOG, KURTOGLU_58T_CATALOG, ASAS_RWT64_CATALOG, ASAS_RWT75_CATALOG } from '../constants';
 
 export interface CutPieceDetail {
@@ -1051,6 +1051,211 @@ export const extractGlassPanes = (unit: Unit, system: ProfileSystem): GlassOrder
 
   traverse(unit.rootNode, unit.width, unit.height);
   return panes;
+};
+
+export interface QuoteUnitTechnicalSummary {
+  elementTitle: string;       // e.g. "Pencere Elementi 1790 mm x 1235 mm"
+  unitContent: string;        // e.g. "orta adaptörlü pencere", "vasistas pencere", "Sabit Alan"
+  glazingBeadType: string;    // e.g. "Düz Cam Çıtası" or "Oval Cam Çıtası (08-110-00)"
+  glassPaneCount: number;     // e.g. 2
+  glassThicknessMm: number;   // e.g. 24
+  glassAreaSqm: number;       // total net glass area m²
+  frameAreaSqm: number;       // outer frame area m²
+  glassRatioPct: number;      // Glasanteil Ff % (0..100)
+  glassEntrySummary: string;  // e.g. "2 x 24mm kalınlığı için hazırlandı"
+}
+
+const ALL_BEAD_CATALOGS = [
+  ...KURTOGLU_58T_CATALOG,
+  ...KURTOGLU_KTR64T_CATALOG,
+  ...KURTOGLU_70T_CATALOG,
+  ...KURTOGLU_51LS_CATALOG,
+  ...ASAS_RWT64_CATALOG,
+  ...ASAS_RWT75_CATALOG,
+];
+
+export const getQuoteUnitTechnicalSummary = (
+  unit: Unit,
+  system: ProfileSystem | undefined,
+  lang: Language = 'tr'
+): QuoteUnitTechnicalSummary => {
+  const isTr = lang === 'tr';
+  const sys = system || findSystem(unit.system, PROFILE_SYSTEMS) || PROFILE_SYSTEMS[0];
+  const isDoor = isDoorUnit(unit);
+  const isSlidingSys = sys.type === 'sliding';
+  const sysNameUp = (sys.name || '').toUpperCase();
+  const isLiftSlide =
+    sysNameUp.includes('LS') ||
+    sysNameUp.includes('HBSB') ||
+    sysNameUp.includes('KALDIR') ||
+    sysNameUp.includes('LIFT');
+
+  // 1. Collect all non-void leaf nodes to derive opening / typology description
+  const leaves: WindowNode[] = [];
+  const collectLeaves = (node?: WindowNode) => {
+    if (!node) return;
+    if (node.type === 'container' && node.children && node.children.length > 0) {
+      node.children.forEach(collectLeaves);
+    } else if (node.type !== 'void') {
+      leaves.push(node);
+    }
+  };
+  collectLeaves(unit.rootNode);
+
+  const countBy = {
+    fixed: 0,
+    tilt: 0,
+    turn: 0,
+    tiltTurn: 0,
+    sliding: 0,
+    panel: 0,
+  };
+
+  leaves.forEach(leaf => {
+    if (leaf.type === 'panel') {
+      countBy.panel += 1;
+      return;
+    }
+    const ot = leaf.openingType || 'fixed';
+    if (ot === 'tilt') countBy.tilt += 1;
+    else if (ot === 'turn-left' || ot === 'turn-right') countBy.turn += 1;
+    else if (ot === 'tilt-turn-left' || ot === 'tilt-turn-right') countBy.tiltTurn += 1;
+    else if (ot === 'sliding') countBy.sliding += 1;
+    else countBy.fixed += 1;
+  });
+
+  const hingedOpenCount = countBy.turn + countBy.tiltTurn;
+  const totalOpenCount = hingedOpenCount + countBy.tilt + countBy.sliding;
+
+  // Element Title (LogiKal style: "Pencere Elementi 1790 mm x 1235 mm")
+  const elementKind = isSlidingSys
+    ? isTr ? 'Sürme Elementi' : 'Sliding Element'
+    : isDoor
+      ? isTr ? 'Kapı Elementi' : 'Door Element'
+      : isTr ? 'Pencere Elementi' : 'Window Element';
+
+  const elementTitle = `${elementKind} ${unit.width} mm x ${unit.height} mm`;
+
+  // Unit Content Description (Ünite içeriği)
+  let unitContent = '';
+  const targetNoun = isDoor
+    ? isTr ? 'kapı' : 'door'
+    : isTr ? 'pencere' : 'window';
+
+  if (isSlidingSys) {
+    if (isLiftSlide) {
+      unitContent =
+        leaves.length >= 2
+          ? isTr
+            ? `${leaves.length} kanatlı kaldır sür kapı`
+            : `${leaves.length}-leaf lift & slide door`
+          : isTr
+            ? 'kaldır sür kapı için'
+            : 'lift & slide door';
+    } else {
+      unitContent =
+        leaves.length >= 2
+          ? isTr
+            ? `${leaves.length} kanatlı sürme ${targetNoun}`
+            : `${leaves.length}-leaf sliding ${targetNoun}`
+          : isTr
+            ? `sürme ${targetNoun}`
+            : `sliding ${targetNoun}`;
+    }
+  } else if (totalOpenCount === 0) {
+    unitContent =
+      countBy.panel > 0 && countBy.fixed === 0
+        ? isTr ? 'Sabit Panel Alanı' : 'Fixed Panel Field'
+        : isTr ? 'Sabit Alan' : 'Fixed Field';
+  } else if (leaves.length === 1) {
+    if (countBy.tilt === 1) unitContent = isTr ? 'vasistas pencere' : 'tilt (hopper) window';
+    else if (countBy.tiltTurn === 1) unitContent = isTr ? `çift açılım ${targetNoun}` : `tilt & turn ${targetNoun}`;
+    else if (countBy.turn === 1) unitContent = isTr ? `tek açılım ${targetNoun}` : `single-turn ${targetNoun}`;
+    else if (countBy.sliding === 1) unitContent = isTr ? `sürme ${targetNoun}` : `sliding ${targetNoun}`;
+  } else if (leaves.length === 2 && hingedOpenCount === 2 && countBy.fixed === 0) {
+    unitContent = isDoor
+      ? isTr ? 'çift kanat kapı' : 'double-leaf door'
+      : isTr ? 'orta adaptörlü pencere' : 'double sash (flying mullion) window';
+  } else {
+    const parts: string[] = [];
+    if (countBy.tiltTurn > 0) parts.push(isTr ? `${countBy.tiltTurn} çift açılım` : `${countBy.tiltTurn} tilt & turn`);
+    if (countBy.turn > 0) parts.push(isTr ? `${countBy.turn} tek açılım` : `${countBy.turn} turn`);
+    if (countBy.tilt > 0) parts.push(isTr ? `${countBy.tilt} vasistas` : `${countBy.tilt} tilt`);
+    if (countBy.sliding > 0) parts.push(isTr ? `${countBy.sliding} sürme` : `${countBy.sliding} sliding`);
+    if (countBy.fixed > 0) parts.push(isTr ? `${countBy.fixed} sabit` : `${countBy.fixed} fixed`);
+    unitContent = `${parts.join(' + ')} ${targetNoun}`;
+  }
+
+  // Fallback to explicit typology if still blank
+  if (!unitContent && unit.typology) {
+    unitContent = unit.typology;
+  }
+
+  // 2. Glazing Bead Type (Cam Çıtası)
+  let glazingBeadType = isTr ? 'Düz Cam Çıtası' : 'Flat Glazing Bead';
+  const auxBeadCode = (unit.selectedAuxiliaryProfiles || []).find(code => {
+    const up = code.toUpperCase();
+    return up.startsWith('08-') || up.includes('CITA') || up.includes('ÇITA') || up.includes('-40');
+  });
+  const beadLookupCode = auxBeadCode || sys.profileCodes?.glazingBead || '';
+  if (beadLookupCode) {
+    const matched = ALL_BEAD_CATALOGS.find(c => c.code.toUpperCase() === beadLookupCode.toUpperCase());
+    if (matched) {
+      const nTr = matched.nameTr.toLowerCase();
+      if (nTr.includes('oval') || nTr.includes('round')) {
+        glazingBeadType = isTr ? `Oval Cam Çıtası (${matched.code})` : `Round Glazing Bead (${matched.code})`;
+      } else if (nTr.includes('geniş') || nTr.includes('wide')) {
+        glazingBeadType = isTr ? `Geniş Düz Cam Çıtası (${matched.code})` : `Wide Glazing Bead (${matched.code})`;
+      } else {
+        glazingBeadType = isTr ? `Düz Cam Çıtası (${matched.code})` : `Flat Glazing Bead (${matched.code})`;
+      }
+    } else if (auxBeadCode) {
+      glazingBeadType = isTr ? `Düz Cam Çıtası (${auxBeadCode})` : `Flat Glazing Bead (${auxBeadCode})`;
+    }
+  }
+
+  // 3. Glass panes, Glass Ratio (Glasanteil Ff %), and Glass Entry Summary
+  const panes = extractGlassPanes(unit, sys);
+  const glassTypeObj = GLASS_TYPES.find(g => g.id === unit.glassType) || GLASS_TYPES[0];
+  const glassThicknessMm = unit.glassThickness || glassTypeObj?.thickness || 24;
+  const glassPaneCount = panes.length;
+
+  const glassAreaSqm = panes.reduce((sum, p) => {
+    const w = Math.max(0, p.width);
+    const h = Math.max(0, p.height);
+    return sum + (w * h) / 1_000_000;
+  }, 0);
+
+  const frameAreaSqm =
+    unit.width > 0 && unit.height > 0 ? (unit.width * unit.height) / 1_000_000 : 0;
+
+  const rawRatio = frameAreaSqm > 0 ? (glassAreaSqm / frameAreaSqm) * 100 : 0;
+  const glassRatioPct = Math.max(0, Math.min(100, rawRatio));
+
+  const glassEntrySummary =
+    glassPaneCount > 0
+      ? unit.includeGlass === false
+        ? isTr
+          ? `${glassPaneCount} x ${glassThicknessMm}mm (Cam hariç)`
+          : `${glassPaneCount} x ${glassThicknessMm}mm (Glass excluded)`
+        : isTr
+          ? `${glassPaneCount} x ${glassThicknessMm}mm kalınlığı için hazırlandı`
+          : `Prepared for ${glassPaneCount} x ${glassThicknessMm}mm thickness`
+      : isTr
+        ? 'Cam yok'
+        : 'No glass';
+
+  return {
+    elementTitle,
+    unitContent,
+    glazingBeadType,
+    glassPaneCount,
+    glassThicknessMm,
+    glassAreaSqm,
+    frameAreaSqm,
+    glassRatioPct,
+    glassEntrySummary,
+  };
 };
 
 export const getProjectAccessorySummary = (units: Unit[], accessories: Accessory[]): AccessorySummaryItem[] => {

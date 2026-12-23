@@ -1,6 +1,7 @@
 
 import React, { useMemo } from 'react';
 import { WindowNode, ProfileSystem, UnitShape } from '../types';
+import { adjustHexBrightness, isDarkHex } from '../services/ralColorService';
 
 interface VisualizerProps {
   node: WindowNode;
@@ -20,6 +21,8 @@ interface VisualizerProps {
   showDimensions?: boolean;
   unitType?: 'window' | 'door';
   isDoor?: boolean;
+  profileColorHex?: string;
+  showNetGlassDimensions?: boolean;
 }
 
 // Helper: Calculate Y cuts for horizontal transoms (dividing height)
@@ -112,7 +115,7 @@ export const getViewBoxWithDimensions = (w: number, h: number) => {
 };
 
 const Visualizer: React.FC<VisualizerProps> = ({ 
-  node, width: rawWidth, height: rawHeight, x = 0, y = 0, system, selectedNodeId, onSelectNode, theme = 'light', shape = 'rect', archHeight: rawArchHeight = 400, hasThreshold = false, lang = 'tr', viewPerspective = 'interior', showDimensions = true, unitType, isDoor
+  node, width: rawWidth, height: rawHeight, x = 0, y = 0, system, selectedNodeId, onSelectNode, theme = 'light', shape = 'rect', archHeight: rawArchHeight = 400, hasThreshold = false, lang = 'tr', viewPerspective = 'interior', showDimensions = true, unitType, isDoor, profileColorHex, showNetGlassDimensions = false
 }) => {
   const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 1;
   const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 1;
@@ -131,14 +134,22 @@ const Visualizer: React.FC<VisualizerProps> = ({
   const scaleFactor = Math.min(width, height);
   const strokeBase = Math.max(1.5, Math.min(scaleFactor / 300, 3));
 
-  const profileFill = theme === 'dark' ? "#334155" : "#f1f5f9"; 
+  const useRal = Boolean(profileColorHex);
+  const ralIsDark = useRal ? isDarkHex(profileColorHex!) : false;
+  const profileFill = useRal ? profileColorHex! : (theme === 'dark' ? "#334155" : "#f1f5f9"); 
   const profileSelectedFill = theme === 'dark' ? "#1e40af" : "#dbeafe"; 
-  const strokeColor = isSelected ? (theme === 'dark' ? "#60a5fa" : "#3b82f6") : (theme === 'dark' ? "#475569" : "#64748b"); 
+  const strokeColor = isSelected
+    ? (theme === 'dark' ? "#60a5fa" : "#3b82f6")
+    : useRal
+      ? adjustHexBrightness(profileColorHex!, ralIsDark ? -28 : -48)
+      : (theme === 'dark' ? "#475569" : "#64748b"); 
   
   const glassFill = "#bae6fd"; 
   const symbolColor = theme === 'dark' ? "#f8fafc" : "#0f172a"; // Oklar ve semboller için daha koyu/belirgin renk
   const hardwareColor = "#1e293b";
-  const lineLight = theme === 'dark' ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)";
+  const lineLight = useRal
+    ? (ralIsDark ? "rgba(255,255,255,0.22)" : "rgba(0,0,0,0.16)")
+    : (theme === 'dark' ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)");
 
   const clipId = useMemo(() => `clip-${Math.random().toString(36).substr(2, 9)}`, []);
 
@@ -422,11 +433,11 @@ const Visualizer: React.FC<VisualizerProps> = ({
             </>
           )}
           <g clipPath={isRoot ? `url(#${clipId})` : undefined}>
-            <Visualizer node={node.children[0]} width={isVerticalSplit ? firstSize : width} height={isVerticalSplit ? height : firstSize} x={x} y={y} system={system} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} theme={theme} shape="rect" hasThreshold={hasThreshold} lang={lang} viewPerspective={viewPerspective} isDoor={isDoorActive} unitType={unitType} />
+            <Visualizer node={node.children[0]} width={isVerticalSplit ? firstSize : width} height={isVerticalSplit ? height : firstSize} x={x} y={y} system={system} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} theme={theme} shape="rect" hasThreshold={hasThreshold} lang={lang} viewPerspective={viewPerspective} isDoor={isDoorActive} unitType={unitType} profileColorHex={profileColorHex} showNetGlassDimensions={showNetGlassDimensions} />
             <g onClick={(e) => { e.stopPropagation(); onSelectNode(node.id); }}>
                {renderProfileRect(isVerticalSplit ? x + firstSize : x, isVerticalSplit ? y : y + firstSize, isVerticalSplit ? frameWidth : width, isVerticalSplit ? height : frameWidth)}
             </g>
-            <Visualizer node={node.children[1]} width={isVerticalSplit ? secondSize : width} height={isVerticalSplit ? height : secondSize} x={isVerticalSplit ? x + firstSize + frameWidth : x} y={isVerticalSplit ? y : y + firstSize + frameWidth} system={system} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} theme={theme} shape="rect" hasThreshold={hasThreshold} lang={lang} viewPerspective={viewPerspective} isDoor={isDoorActive} unitType={unitType} />
+            <Visualizer node={node.children[1]} width={isVerticalSplit ? secondSize : width} height={isVerticalSplit ? height : secondSize} x={isVerticalSplit ? x + firstSize + frameWidth : x} y={isVerticalSplit ? y : y + firstSize + frameWidth} system={system} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} theme={theme} shape="rect" hasThreshold={hasThreshold} lang={lang} viewPerspective={viewPerspective} isDoor={isDoorActive} unitType={unitType} profileColorHex={profileColorHex} showNetGlassDimensions={showNetGlassDimensions} />
           </g>
         </g>
       );
@@ -615,15 +626,47 @@ const Visualizer: React.FC<VisualizerProps> = ({
           {isOpening && renderHinges(glassX, glassY, glassW, glassH, node.openingType || 'fixed')}
           {isOpening && renderHandle(glassX, glassY, glassW, glassH, node.openingType || 'fixed')}
 
-          {/* Segment Dimension Badge inside Pane */}
+          {/* Dimension / Net Glass Size Badge inside Pane */}
           {glassW >= 40 && glassH >= 40 && (
-            <g className="select-none pointer-events-none opacity-90 hover:opacity-100 transition-opacity">
+            <g
+              className="select-none pointer-events-none opacity-95 transition-opacity"
+              transform={
+                viewPerspective === 'exterior'
+                  ? `translate(${(glassX + glassW / 2) * 2}, 0) scale(-1, 1)`
+                  : undefined
+              }
+            >
               {(() => {
+                const cfg = system.correctionConfig || { glassClearance: 5, sashOverlap: 8, mullionCorrection: 0, frameCornerWelding: 0 };
+                let displayText = `${formatDim(width, lang)} × ${formatDim(height, lang)}`;
+                if (showNetGlassDimensions) {
+                  let netGW: number;
+                  let netGH: number;
+                  if (isOpening) {
+                    const dlW = width - 2 * frameWidth;
+                    const dlH = height - 2 * frameWidth;
+                    const sW = dlW + 2 * cfg.sashOverlap;
+                    const sH = dlH + 2 * cfg.sashOverlap;
+                    netGW = Math.max(0, Math.round(sW - 2 * 55 - 2 * cfg.glassClearance));
+                    netGH = Math.max(0, Math.round(sH - 2 * 55 - 2 * cfg.glassClearance));
+                  } else {
+                    const dlW = width - 2 * frameWidth;
+                    const dlH = height - 2 * frameWidth;
+                    netGW = Math.max(0, Math.round(dlW - 2 * cfg.glassClearance));
+                    netGH = Math.max(0, Math.round(dlH - 2 * cfg.glassClearance));
+                  }
+                  displayText = `${netGW}x${netGH}mm`;
+                }
+
                 const baseScale = Math.max(width, height);
-                const bFont = Math.max(11, Math.min(Math.round(baseScale * 0.02), Math.round(glassH * 0.25)));
-                const bW = Math.max(60, Math.min(glassW * 0.85, bFont * 7));
+                const bFont = showNetGlassDimensions
+                  ? Math.max(12, Math.min(Math.round(baseScale * 0.026), Math.round(glassW * 0.13), Math.round(glassH * 0.22)))
+                  : Math.max(11, Math.min(Math.round(baseScale * 0.02), Math.round(glassH * 0.25)));
+                const bW = Math.max(60, Math.min(glassW * 0.92, Math.round(bFont * displayText.length * 0.66) + 14));
                 const bH = Math.max(18, Math.round(bFont * 1.5));
-                const bY = glassY + glassH / 2 - bH / 2;
+                const bY = showNetGlassDimensions
+                  ? Math.min(glassY + glassH - bH - Math.max(10, glassH * 0.08), glassY + glassH * 0.72)
+                  : glassY + glassH / 2 - bH / 2;
                 const bX = glassX + glassW / 2 - bW / 2;
                 return (
                   <>
@@ -633,20 +676,20 @@ const Visualizer: React.FC<VisualizerProps> = ({
                       width={bW} 
                       height={bH} 
                       rx={3} 
-                      fill={theme === 'dark' ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)'} 
-                      stroke={theme === 'dark' ? '#334155' : '#cbd5e1'} 
-                      strokeWidth={0.8} 
+                      fill={theme === 'dark' ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.94)'} 
+                      stroke={showNetGlassDimensions ? '#334155' : (theme === 'dark' ? '#334155' : '#cbd5e1')} 
+                      strokeWidth={showNetGlassDimensions ? 1.1 : 0.8} 
                     />
                     <text 
                       x={glassX + glassW / 2} 
-                      y={bY + bH * 0.68} 
+                      y={bY + bH * 0.7} 
                       textAnchor="middle" 
-                      fill={theme === 'dark' ? '#e2e8f0' : '#1e293b'} 
+                      fill={theme === 'dark' ? '#e2e8f0' : '#0f172a'} 
                       fontSize={bFont} 
-                      fontWeight="800" 
+                      fontWeight="900" 
                       fontFamily="monospace"
                     >
-                      {formatDim(width, lang)} × {formatDim(height, lang)}
+                      {displayText}
                     </text>
                   </>
                 );
