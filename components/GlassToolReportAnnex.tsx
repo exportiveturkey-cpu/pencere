@@ -6,6 +6,7 @@ import {
   Layers, AlertCircle, X, Edit3, Sparkles, Check
 } from 'lucide-react';
 import { createDefaultGlassToolReport } from '../services/glassToolService';
+import { PdfPagesRenderer } from './PdfPagesRenderer';
 
 interface GlassToolManagerProps {
   project: Project;
@@ -368,11 +369,14 @@ export const GlassToolManager: React.FC<GlassToolManagerProps> = ({
 
             <div className="flex-1 overflow-y-auto p-4 bg-slate-950">
               {selectedReport.fileType === 'pdf' ? (
-                <div className="w-full h-[650px] rounded-2xl overflow-hidden bg-slate-900 border border-slate-800">
-                  <iframe
-                    src={selectedReport.fileData}
-                    className="w-full h-full border-none"
-                    title="GlassTool Report Preview"
+                <div className="w-full rounded-2xl overflow-hidden bg-slate-950 p-1">
+                  <PdfPagesRenderer
+                    dataUrl={selectedReport.fileData}
+                    fileName={selectedReport.name}
+                    scale={1.8}
+                    isTr={isTr}
+                    darkMode={true}
+                    pageLabelPrefix={selectedReport.name}
                   />
                 </div>
               ) : (
@@ -551,171 +555,175 @@ export const GlassToolPrintAnnex: React.FC<GlassToolPrintAnnexProps> = ({
   if (reports.length === 0) return null;
 
   return (
-    <div id="printable-glasstool-annex" className="mt-14 pt-10 border-t-4 border-teal-600 print:mt-0 print:pt-6 print:border-t-2 print:border-slate-800 break-before-page avoid-break">
+    <div id="printable-glasstool-annex" className="mt-14 pt-10 border-t-4 border-teal-600 print:mt-0 print:pt-0 print:border-t-0">
       {reports.map((report, idx) => (
-        <div key={report.id} className="space-y-6 mb-12 last:mb-0">
-          
-          {/* Annex Title Header */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b-2 border-slate-200">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="bg-teal-600 text-white text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full">
-                  {isTr ? `TEKLİF EKİ - ${idx + 1}` : `PROPOSAL ANNEX - ${idx + 1}`}
-                </span>
-                <span className="text-[10px] text-teal-700 font-extrabold uppercase tracking-wider">
-                  ŞİŞECAM GLASSTOOL™ AKREDİTE RAPORU
-                </span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                {isTr ? 'Şişecam Onaylı Cam Performans ve Isı Yalıtım Raporu' : 'Şişecam Certified Glass Performance & Thermal Declaration'}
-              </h2>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                {report.standards || 'TS EN 410 ve TS EN 673 Standartlarına Uygun CE Beyanı'}
-              </p>
-            </div>
-
-            <div className="text-right shrink-0">
-              <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                {isTr ? 'BELGE DOĞRULAMA' : 'VERIFICATION'}
-              </div>
-              <div className="text-xs font-mono font-black text-slate-800">
-                {report.id.toUpperCase()}
-              </div>
-              <div className="text-[10px] text-slate-500 font-mono">
-                {report.uploadedAt}
-              </div>
-            </div>
-          </div>
-
-          {/* Key Metrics 4-Box Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {/* Ug Box */}
-            <div className="bg-teal-50 border-2 border-teal-500/40 rounded-2xl p-4 text-center">
-              <span className="text-[10px] font-black uppercase tracking-wider text-teal-800 block mb-1">
-                {isTr ? 'Isı Geçirgenliği (Ug)' : 'Thermal Transmittance (Ug)'}
-              </span>
-              <span className="text-2xl sm:text-3xl font-black text-teal-950 font-mono block">
-                {report.ugValue?.toFixed(2) || '1.10'}
-              </span>
-              <span className="text-[10px] font-bold text-teal-700 block mt-0.5">
-                W/m²K (EN 673)
-              </span>
-            </div>
-
-            {/* Light Transmission LT */}
-            <div className="bg-sky-50 border-2 border-sky-500/40 rounded-2xl p-4 text-center">
-              <span className="text-[10px] font-black uppercase tracking-wider text-sky-800 block mb-1">
-                {isTr ? 'Işık Geçirgenliği (LT)' : 'Light Transmission (LT)'}
-              </span>
-              <span className="text-2xl sm:text-3xl font-black text-sky-950 font-mono block">
-                %{report.lightTransmission || '71'}
-              </span>
-              <span className="text-[10px] font-bold text-sky-700 block mt-0.5">
-                EN 410 Standardı
-              </span>
-            </div>
-
-            {/* Solar Factor g */}
-            <div className="bg-amber-50 border-2 border-amber-500/40 rounded-2xl p-4 text-center">
-              <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 block mb-1">
-                {isTr ? 'Güneş Faktörü (g)' : 'Solar Factor (g)'}
-              </span>
-              <span className="text-2xl sm:text-3xl font-black text-amber-950 font-mono block">
-                %{report.solarFactor || '43'}
-              </span>
-              <span className="text-[10px] font-bold text-amber-700 block mt-0.5">
-                EN 410 Standardı
-              </span>
-            </div>
-
-            {/* Sound Insulation Rw */}
-            <div className="bg-emerald-50 border-2 border-emerald-500/40 rounded-2xl p-4 text-center">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block mb-1">
-                {isTr ? 'Ses Yalıtımı (Rw)' : 'Acoustic Sound (Rw)'}
-              </span>
-              <span className="text-2xl sm:text-3xl font-black text-emerald-950 font-mono block">
-                {report.soundReductionRw || '36'} dB
-              </span>
-              <span className="text-[10px] font-bold text-emerald-700 block mt-0.5">
-                EN 12758 Standardı
-              </span>
-            </div>
-          </div>
-
-          {/* Configuration & Layer Breakdown */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 mb-3 flex items-center gap-2">
-              <Layers size={14} className="text-teal-600" />
-              <span>{isTr ? 'Sertifikalı Cam Katman Konfigürasyonu' : 'Certified Glass Layer Configuration'}</span>
-            </h4>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-              <div className="bg-white p-3 rounded-xl border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                  {isTr ? 'Dış Cam (1. Cam)' : 'Outer Pane'}
-                </span>
-                <span className="font-extrabold text-slate-900 block">
-                  6 mm Isıcam Konfor
-                </span>
-                <span className="text-[10px] text-teal-600 block mt-0.5 font-medium">
-                  Yüzey 2 Solar Low-E Kaplama
-                </span>
-              </div>
-
-              <div className="bg-white p-3 rounded-xl border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                  {isTr ? 'Ara Boşluk & Gaz' : 'Cavity Spacer & Gas'}
-                </span>
-                <span className="font-extrabold text-slate-900 block">
-                  {report.spacerGas || '16 mm HB + %90 Argon'}
-                </span>
-                <span className="text-[10px] text-sky-600 block mt-0.5 font-medium">
-                  Sıcak Kenar (Warm Edge) Çıta
-                </span>
-              </div>
-
-              <div className="bg-white p-3 rounded-xl border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
-                  {isTr ? 'İç Cam (2. Cam)' : 'Inner Pane'}
-                </span>
-                <span className="font-extrabold text-slate-900 block">
-                  4 + 4.2 mm Akustik Lamine
-                </span>
-                <span className="text-[10px] text-emerald-600 block mt-0.5 font-medium">
-                  0.76 PVB Akustik Güvenlik
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-3 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between text-[11px] text-slate-600">
+        <div key={report.id} className="mb-12 last:mb-0 print:mb-0">
+          {/* Page 1: Alumetric Accredited Summary Sheet */}
+          <div className={`space-y-6 avoid-break print:break-inside-avoid ${idx > 0 ? 'break-before-page print:break-before-page' : ''} print:pt-4`}>
+            {/* Annex Title Header */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b-2 border-slate-200">
               <div>
-                <span className="font-bold text-slate-800">{isTr ? 'Kombinasyon:' : 'Combination:'} </span>
-                <span className="font-mono text-slate-900">{report.glassCombination}</span>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="bg-teal-600 text-white text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full">
+                    {isTr ? `TEKLİF EKİ - ${idx + 1}` : `PROPOSAL ANNEX - ${idx + 1}`}
+                  </span>
+                  <span className="text-[10px] text-teal-700 font-extrabold uppercase tracking-wider">
+                    ŞİŞECAM GLASSTOOL™ AKREDİTE RAPORU
+                  </span>
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                  {isTr ? 'Şişecam Onaylı Cam Performans ve Isı Yalıtım Raporu' : 'Şişecam Certified Glass Performance & Thermal Declaration'}
+                </h2>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  {report.standards || 'TS EN 410 ve TS EN 673 Standartlarına Uygun CE Beyanı'}
+                </p>
               </div>
-              <div>
-                <span className="font-bold text-slate-800">{isTr ? 'Toplam Cam Kalınlığı:' : 'Total Thickness:'} </span>
-                <span className="font-mono font-black text-slate-900">{report.totalThicknessMm || 30.2} mm</span>
+
+              <div className="text-right shrink-0">
+                <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                  {isTr ? 'BELGE DOĞRULAMA' : 'VERIFICATION'}
+                </div>
+                <div className="text-xs font-mono font-black text-slate-800">
+                  {report.id.toUpperCase()}
+                </div>
+                <div className="text-[10px] text-slate-500 font-mono">
+                  {report.uploadedAt}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Document Attachment & Viewer */}
-          <div className="border border-slate-200 rounded-2xl p-4 bg-white avoid-break">
-            <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <FileText size={16} className="text-teal-600" />
-                <span className="text-xs font-black uppercase text-slate-800">
-                  {isTr ? 'Ekli Belge:' : 'Attached Document:'} {report.name}
+            {/* Key Metrics 4-Box Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {/* Ug Box */}
+              <div className="bg-teal-50 border-2 border-teal-500/40 rounded-2xl p-4 text-center">
+                <span className="text-[10px] font-black uppercase tracking-wider text-teal-800 block mb-1">
+                  {isTr ? 'Isı Geçirgenliği (Ug)' : 'Thermal Transmittance (Ug)'}
+                </span>
+                <span className="text-2xl sm:text-3xl font-black text-teal-950 font-mono block">
+                  {report.ugValue?.toFixed(2) || '1.10'}
+                </span>
+                <span className="text-[10px] font-bold text-teal-700 block mt-0.5">
+                  W/m²K (EN 673)
                 </span>
               </div>
 
-              {/* Action Link (Hidden during print) */}
-              <div className="print:hidden flex items-center gap-2">
+              {/* Light Transmission LT */}
+              <div className="bg-sky-50 border-2 border-sky-500/40 rounded-2xl p-4 text-center">
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-800 block mb-1">
+                  {isTr ? 'Işık Geçirgenliği (LT)' : 'Light Transmission (LT)'}
+                </span>
+                <span className="text-2xl sm:text-3xl font-black text-sky-950 font-mono block">
+                  %{report.lightTransmission || '71'}
+                </span>
+                <span className="text-[10px] font-bold text-sky-700 block mt-0.5">
+                  EN 410 Standardı
+                </span>
+              </div>
+
+              {/* Solar Factor g */}
+              <div className="bg-amber-50 border-2 border-amber-500/40 rounded-2xl p-4 text-center">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 block mb-1">
+                  {isTr ? 'Güneş Faktörü (g)' : 'Solar Factor (g)'}
+                </span>
+                <span className="text-2xl sm:text-3xl font-black text-amber-950 font-mono block">
+                  %{report.solarFactor || '43'}
+                </span>
+                <span className="text-[10px] font-bold text-amber-700 block mt-0.5">
+                  EN 410 Standardı
+                </span>
+              </div>
+
+              {/* Sound Insulation Rw */}
+              <div className="bg-emerald-50 border-2 border-emerald-500/40 rounded-2xl p-4 text-center">
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block mb-1">
+                  {isTr ? 'Ses Yalıtımı (Rw)' : 'Acoustic Sound (Rw)'}
+                </span>
+                <span className="text-2xl sm:text-3xl font-black text-emerald-950 font-mono block">
+                  {report.soundReductionRw || '36'} dB
+                </span>
+                <span className="text-[10px] font-bold text-emerald-700 block mt-0.5">
+                  EN 12758 Standardı
+                </span>
+              </div>
+            </div>
+
+            {/* Configuration & Layer Breakdown */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 mb-3 flex items-center gap-2">
+                <Layers size={14} className="text-teal-600" />
+                <span>{isTr ? 'Sertifikalı Cam Katman Konfigürasyonu' : 'Certified Glass Layer Configuration'}</span>
+              </h4>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="bg-white p-3 rounded-xl border border-slate-200">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
+                    {isTr ? 'Dış Cam (1. Cam)' : 'Outer Pane'}
+                  </span>
+                  <span className="font-extrabold text-slate-900 block">
+                    6 mm Isıcam Konfor
+                  </span>
+                  <span className="text-[10px] text-teal-600 block mt-0.5 font-medium">
+                    Yüzey 2 Solar Low-E Kaplama
+                  </span>
+                </div>
+
+                <div className="bg-white p-3 rounded-xl border border-slate-200">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
+                    {isTr ? 'Ara Boşluk & Gaz' : 'Cavity Spacer & Gas'}
+                  </span>
+                  <span className="font-extrabold text-slate-900 block">
+                    {report.spacerGas || '16 mm HB + %90 Argon'}
+                  </span>
+                  <span className="text-[10px] text-sky-600 block mt-0.5 font-medium">
+                    Sıcak Kenar (Warm Edge) Çıta
+                  </span>
+                </div>
+
+                <div className="bg-white p-3 rounded-xl border border-slate-200">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-1">
+                    {isTr ? 'İç Cam (2. Cam)' : 'Inner Pane'}
+                  </span>
+                  <span className="font-extrabold text-slate-900 block">
+                    4 + 4.2 mm Akustik Lamine
+                  </span>
+                  <span className="text-[10px] text-emerald-600 block mt-0.5 font-medium">
+                    0.76 PVB Akustik Güvenlik
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-3 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between text-[11px] text-slate-600 gap-2">
+                <div>
+                  <span className="font-bold text-slate-800">{isTr ? 'Kombinasyon:' : 'Combination:'} </span>
+                  <span className="font-mono text-slate-900">{report.glassCombination}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-800">{isTr ? 'Toplam Cam Kalınlığı:' : 'Total Thickness:'} </span>
+                  <span className="font-mono font-black text-slate-900">{report.totalThicknessMm || 30.2} mm</span>
+                </div>
+              </div>
+            </div>
+
+            {report.notes && (
+              <div className="text-xs text-slate-600 italic bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                "{report.notes}"
+              </div>
+            )}
+
+            {/* Screen-only Download / Open Original PDF Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-teal-50/70 border border-teal-200 rounded-xl print:hidden">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText size={16} className="text-teal-600 shrink-0" />
+                <span className="text-xs font-bold text-slate-800 truncate">
+                  {isTr ? 'Orijinal Belge:' : 'Original Document:'} {report.name}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
                 <a
                   href={report.fileData}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-teal-700 rounded-lg text-xs font-bold transition flex items-center gap-1.5"
+                  className="px-3 py-1 bg-white hover:bg-slate-100 text-teal-700 border border-teal-200 rounded-lg text-xs font-bold transition flex items-center gap-1.5"
                 >
                   <ExternalLink size={12} />
                   <span>{isTr ? 'Yeni Sekmede Aç' : 'Open in Tab'}</span>
@@ -731,38 +739,48 @@ export const GlassToolPrintAnnex: React.FC<GlassToolPrintAnnexProps> = ({
               </div>
             </div>
 
-            {/* Embedded Preview for Screen / Print */}
+            {/* Accreditation Footer Seal */}
+            <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row justify-between items-center text-[10px] text-slate-400 gap-2 font-mono">
+              <span>ŞİŞECAM GLASSTOOL™ OFFICIAL REPORT ANNEX • ALUMETRIC SUITE</span>
+              <span>TS EN 410 / TS EN 673 CE COMPLIANT • RESMİ TEKLİF EKİ</span>
+            </div>
+          </div>
+
+          {/* Dedicated Full A4 Pages for Each Page of the Attached PDF / Image */}
+          <div className="mt-6 print:mt-0">
             {report.fileType === 'pdf' ? (
-              <div className="w-full rounded-xl overflow-hidden bg-slate-50 border border-slate-200">
-                <iframe
-                  src={report.fileData}
-                  className="w-full h-[500px] print:h-[650px] border-none"
-                  title={`Sisecam Report ${idx + 1}`}
-                />
-              </div>
+              <PdfPagesRenderer
+                dataUrl={report.fileData}
+                fileName={report.name}
+                scale={2.4}
+                pageBreakPerPage={true}
+                isTr={isTr}
+                pageLabelPrefix={
+                  isTr
+                    ? `TEKLİF EKİ ${idx + 1} — ${report.name}`
+                    : `PROPOSAL ANNEX ${idx + 1} — ${report.name}`
+                }
+              />
             ) : (
-              <div className="flex items-center justify-center p-2 bg-slate-50 rounded-xl border border-slate-200">
-                <img
-                  src={report.fileData}
-                  alt={report.name}
-                  className="max-h-[500px] object-contain rounded-lg"
-                />
-              </div>
-            )}
-
-            {report.notes && (
-              <div className="mt-3 text-xs text-slate-500 italic bg-slate-50 p-3 rounded-xl border border-slate-150">
-                "{report.notes}"
+              <div className="break-before-page print:break-before-page avoid-break print:break-inside-avoid bg-white border border-slate-200 rounded-xl overflow-hidden print:border-none print:rounded-none print:shadow-none">
+                <div className="flex items-center justify-between px-3 py-1.5 text-[10px] font-bold bg-slate-50 text-slate-700 border-b border-slate-200 print:bg-white print:border-slate-300 print:px-0 print:py-1 print:mb-1">
+                  <span className="truncate font-mono uppercase">
+                    {isTr
+                      ? `TEKLİF EKİ ${idx + 1} — ${report.name}`
+                      : `PROPOSAL ANNEX ${idx + 1} — ${report.name}`}
+                  </span>
+                </div>
+                <div className="w-full flex items-center justify-center p-2 print:p-0 bg-white">
+                  <img
+                    src={report.fileData}
+                    alt={report.name}
+                    className="w-full h-auto block object-contain"
+                    style={{ maxHeight: '266mm' }}
+                  />
+                </div>
               </div>
             )}
           </div>
-
-          {/* Accreditation Footer Seal */}
-          <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row justify-between items-center text-[10px] text-slate-400 gap-2 font-mono">
-            <span>ŞİŞECAM GLASSTOOL™ OFFICIAL REPORT ANNEX • ALUMETRIC SUITE</span>
-            <span>TS EN 410 / TS EN 673 CE COMPLIANT • RESMİ TEKLİF EKİ</span>
-          </div>
-
         </div>
       ))}
     </div>
