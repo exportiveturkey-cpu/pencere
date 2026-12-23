@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Project, Unit, ProfileSystem, Language, Accessory, WindowNode, MachineConfig, Customer, ShadingItem, TrapezoidInputMethod, TrapezoidSpec, OvalMode, OvalSpec, OvalWingSide, isDoorUnit, ProfileBarConfig, CompanyBankInfo } from '../types';
-import { ArrowLeft, Edit2, Plus, Trash2, Printer, Sparkles, FileText, Loader2, Save, Layers, Wrench, Cpu, Download, Box, BoxSelect, LayoutGrid, Scissors, Droplets, AlertCircle, Globe, Image as ImageIcon, ScanSearch, Ruler, Maximize2, FileCheck, DollarSign, Package, ChevronDown, Sun, Moon, Share2, ClipboardCheck, Sliders, Eye, Upload, Trash, Wand2, Brain, Palette, MessageSquare, Move, ExternalLink, CheckCircle2, PlusCircle, RefreshCw, Copy, X, Landmark } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpDown, Edit2, Plus, Trash2, Printer, Sparkles, FileText, Loader2, Save, Layers, Wrench, Cpu, Download, Box, BoxSelect, LayoutGrid, Scissors, Droplets, AlertCircle, Globe, Image as ImageIcon, ScanSearch, Ruler, Maximize2, FileCheck, DollarSign, Package, ChevronDown, Sun, Moon, Share2, ClipboardCheck, Sliders, Eye, Upload, Trash, Wand2, Brain, Palette, MessageSquare, Move, ExternalLink, CheckCircle2, PlusCircle, RefreshCw, Copy, X, Landmark } from 'lucide-react';
 import { t } from '../translations';
 import Visualizer, { getViewBoxWithDimensions } from './Visualizer';
 import OptimizationReport from './OptimizationReport';
@@ -3163,6 +3163,30 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     onUpdateProject(updatedProject);
   };
 
+  const handleSortUnitsByName = () => {
+    const sorted = [...(project.units || [])].sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '', 'tr', { numeric: true, sensitivity: 'base' })
+    );
+    onUpdateProject({
+      ...project,
+      units: sorted,
+      updatedAt: Date.now()
+    });
+  };
+
+  const handleMoveUnit = (fromIndex: number, delta: -1 | 1) => {
+    const unitsList = [...(project.units || [])];
+    const toIndex = fromIndex + delta;
+    if (toIndex < 0 || toIndex >= unitsList.length) return;
+    const [moved] = unitsList.splice(fromIndex, 1);
+    unitsList.splice(toIndex, 0, moved);
+    onUpdateProject({
+      ...project,
+      units: unitsList,
+      updatedAt: Date.now()
+    });
+  };
+
   const getUnitStats = (unit: Unit) => {
     if (!unit || !Number.isFinite(unit.width) || !Number.isFinite(unit.height) || unit.width <= 0 || unit.height <= 0) {
       return {
@@ -3627,6 +3651,16 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                       <Layers size={14} /> {lang === 'tr' ? 'Akıllı Toplu Düzenleme' : 'Smart Bulk Edit'}
                                   </button>
                                 )}
+                                {project.units.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={handleSortUnitsByName}
+                                    className="flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-amber-500/10 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                                    title={lang === 'tr' ? 'Tüm pozları numarasına göre doğal sırala (Poz 1, Poz 2, Poz 3...)' : 'Sort all units naturally by position number'}
+                                  >
+                                    <ArrowUpDown size={14} /> {lang === 'tr' ? "Poz'a Göre Sırala" : 'Sort by Pos #'}
+                                  </button>
+                                )}
                                 <button onClick={handleExportAllDXF} className="flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-emerald-500/10">
                                     <Download size={14} /> {t(lang, 'downloadDxf')} (All)
                                 </button>
@@ -3700,15 +3734,37 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                         <div className="p-5 print:p-3">
                                             <div className="flex justify-between items-start mb-3">
                                               <div className="flex flex-col min-w-0 flex-1">
-                                                <div className="flex items-center gap-2">
-                                                  <h3 className="font-bold text-white text-sm truncate pr-2 print:text-black">{unit.name}</h3>
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                  <h3 className="font-bold text-white text-sm truncate pr-1 print:text-black">{unit.name}</h3>
                                                   <button 
                                                     onClick={() => handleDuplicateUnit(unit)}
-                                                    className="print:hidden text-[10px] font-bold text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-500/20 flex items-center gap-1 transition-colors"
+                                                    className="print:hidden text-[10px] font-bold text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-500/20 flex items-center gap-1 transition-colors cursor-pointer"
                                                     title={lang === 'tr' ? 'Pozu Çoğalt' : 'Duplicate'}
                                                   >
                                                     <Copy size={10} /> {lang === 'tr' ? 'Kopyala' : 'Copy'}
                                                   </button>
+                                                  {project.units.length > 1 && (
+                                                    <div className="print:hidden flex items-center gap-0.5 ml-auto">
+                                                      <button
+                                                        type="button"
+                                                        disabled={index === 0}
+                                                        onClick={() => handleMoveUnit(index, -1)}
+                                                        className="p-0.5 rounded bg-slate-700/80 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 transition-colors cursor-pointer"
+                                                        title={lang === 'tr' ? 'Öne Taşı' : 'Move Earlier'}
+                                                      >
+                                                        <ArrowLeft size={11} />
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        disabled={index === project.units.length - 1}
+                                                        onClick={() => handleMoveUnit(index, 1)}
+                                                        className="p-0.5 rounded bg-slate-700/80 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 transition-colors cursor-pointer"
+                                                        title={lang === 'tr' ? 'Sona Taşı' : 'Move Later'}
+                                                      >
+                                                        <ArrowRight size={11} />
+                                                      </button>
+                                                    </div>
+                                                  )}
                                                 </div>
                                                 <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                                   <span className="text-[9px] bg-blue-500/10 text-blue-400 px-1.5 py-0.5 rounded border border-blue-500/20 font-bold uppercase tracking-tight print:text-slate-500 print:bg-slate-50 print:border-slate-200">
