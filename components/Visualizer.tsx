@@ -366,16 +366,16 @@ const Visualizer: React.FC<VisualizerProps> = ({
     const weight = 2.2;
     const symbols = [];
     
-    // Sürme (Sliding) Sembolü - LogiKal Stili (kısa dikey kuyruklu, kapalı üçgen uçlu ok)
+    // Sürme (Sliding) Sembolü - LogiKal Stili (orantılı büyük ok, kısa dikey kuyruk, kapalı üçgen uç)
     if (type.includes('sliding')) {
       const pointsLeft = type === 'sliding-left';
-      const arrowY = gy + gh / 2;
+      const arrowY = gy + gh * 0.46;
       const cx = gx + gw / 2;
-      const halfSpan = Math.max(28, Math.min(gw * 0.24, 150));
-      const headLen = Math.max(14, Math.min(gw * 0.065, 30));
-      const headHalfH = headLen * 0.42;
-      const tailDrop = Math.max(18, Math.min(gh * 0.045, 42));
-      const strokeW = Math.max(2, Math.min(3.2, Math.min(gw, gh) * 0.0045));
+      const halfSpan = Math.max(24, gw * 0.24);
+      const headLen = Math.max(16, Math.min(gw * 0.11, gh * 0.085));
+      const headHalfH = headLen * 0.44;
+      const tailDrop = Math.max(18, Math.min(gh * 0.065, gw * 0.12));
+      const strokeW = Math.max(3, Math.min(11, Math.min(gw, gh) * 0.0075));
 
       if (pointsLeft) {
         const tailX = cx + halfSpan;
@@ -723,8 +723,11 @@ const Visualizer: React.FC<VisualizerProps> = ({
                   : Math.max(11, Math.min(Math.round(baseScale * 0.02), Math.round(glassH * 0.25)));
                 const bW = Math.max(60, Math.min(glassW * 0.92, Math.round(bFont * displayText.length * 0.66) + 14));
                 const bH = Math.max(18, Math.round(bFont * 1.5));
+                const isSlidingPane = Boolean(node.openingType && node.openingType.includes('sliding'));
                 const bY = showNetGlassDimensions
                   ? Math.min(glassY + glassH - bH - Math.max(10, glassH * 0.08), glassY + glassH * 0.72)
+                  : isSlidingPane
+                  ? Math.min(glassY + glassH - bH - Math.max(10, glassH * 0.08), glassY + glassH * 0.68)
                   : glassY + glassH / 2 - bH / 2;
                 const bX = glassX + glassW / 2 - bW / 2;
                 return (
