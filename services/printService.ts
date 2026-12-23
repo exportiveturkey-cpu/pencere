@@ -194,13 +194,20 @@ function buildStandaloneHtmlDocument(
   bodyHtml: string,
   title: string,
   includeToolbar: boolean,
-  printButtonLabel: string
+  printButtonLabel: string,
+  orientation: 'portrait' | 'landscape' = 'portrait'
 ): string {
+  const isLandscape = orientation === 'landscape';
+  const orientationCss = isLandscape
+    ? `@page { size: A4 landscape; margin: 6mm; }
+       .print-sheet-wrapper { max-width: 297mm !important; padding: 6px !important; }
+       .print-sheet-wrapper > article { max-width: 285mm !important; width: 100% !important; }`
+    : '';
   const toolbar = includeToolbar
     ? `<div class="standalone-toolbar">
         <div>
           <strong>${escapeHtml(title)}</strong>
-          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">A4 yazdırmaya hazır — Tarayıcıda PDF olarak kaydedebilir veya yazıcıya gönderebilirsiniz.</div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${isLandscape ? 'A4 Yatay (Landscape)' : 'A4 Dikey'} yazdırmaya hazır — Tarayıcıda PDF olarak kaydedebilir veya yazıcıya gönderebilirsiniz.</div>
         </div>
         <button type="button" onclick="window.print()">${escapeHtml(printButtonLabel)}</button>
       </div>`
@@ -213,7 +220,7 @@ function buildStandaloneHtmlDocument(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <style>${BASE_PRINT_CSS}</style>
+  <style>${BASE_PRINT_CSS}${orientationCss}</style>
 </head>
 <body>
   ${toolbar}
@@ -225,7 +232,11 @@ function buildStandaloneHtmlDocument(
 /**
  * Prints the given DOM element via a clean hidden iframe (isolated from dark-mode app shell).
  */
-export function printElementViaIframe(containerEl: HTMLElement, title: string): void {
+export function printElementViaIframe(
+  containerEl: HTMLElement,
+  title: string,
+  orientation: 'portrait' | 'landscape' = 'portrait'
+): void {
   const clone = containerEl.cloneNode(true) as HTMLElement;
 
   // Resolve relative image URLs to absolute origin URLs so iframe finds them reliably
@@ -241,7 +252,7 @@ export function printElementViaIframe(containerEl: HTMLElement, title: string): 
   // Remove any hidden controls inside the print block
   clone.querySelectorAll('.print\\:hidden').forEach(el => el.remove());
 
-  const html = buildStandaloneHtmlDocument(clone.innerHTML, title, false, 'Yazdır');
+  const html = buildStandaloneHtmlDocument(clone.innerHTML, title, false, 'Yazdır', orientation);
 
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
@@ -295,7 +306,8 @@ export async function downloadElementAsHtml(
   containerEl: HTMLElement,
   filename: string,
   title: string,
-  printButtonLabel = 'Yazdır / PDF Kaydet'
+  printButtonLabel = 'Yazdır / PDF Kaydet',
+  orientation: 'portrait' | 'landscape' = 'portrait'
 ): Promise<void> {
   const clone = containerEl.cloneNode(true) as HTMLElement;
   clone.querySelectorAll('.print\\:hidden').forEach(el => el.remove());
@@ -319,7 +331,7 @@ export async function downloadElementAsHtml(
     })
   );
 
-  const html = buildStandaloneHtmlDocument(clone.innerHTML, title, true, printButtonLabel);
+  const html = buildStandaloneHtmlDocument(clone.innerHTML, title, true, printButtonLabel, orientation);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

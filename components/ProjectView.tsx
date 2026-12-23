@@ -40,6 +40,8 @@ import {
 } from './CompanyBankInfoSection';
 import { resolveProfileHexColor } from '../services/ralColorService';
 import { SlidingTrackDiagram } from './SlidingTrackDiagram';
+import { UnitElevationCatalogReport, UnitElevationCatalogPages } from './UnitElevationCatalogReport';
+import { UnitSectionSheetsReport } from './UnitSectionSheetsReport';
 
 const sortQuadrilateralPoints = (pts: any) => pts;
 const getPerspectiveTransform = (src: any, dst: any) => "matrix(1, 0, 0, 1, 0, 0)";
@@ -2736,7 +2738,7 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
     alert(lang === 'tr' ? `${bulkCheckedUnitIds.length} poz başarıyla güncellendi!` : `${bulkCheckedUnitIds.length} units successfully updated in bulk!`);
   };
 
-  const [productionSubTab, setProductionSubTab] = useState<'cuts' | 'saw-report' | 'material-analysis' | 'production-list' | 'glass' | 'bom'>('cuts');
+  const [productionSubTab, setProductionSubTab] = useState<'cuts' | 'saw-report' | 'material-analysis' | 'production-list' | 'unit-drawings' | 'section-sheets' | 'glass' | 'bom'>('cuts');
   const [isScanning, setIsScanning] = useState(false);
   const [isGeneratingPitch, setIsGeneratingPitch] = useState(false);
   const [scannedReviewUnits, setScannedReviewUnits] = useState<{
@@ -2801,7 +2803,15 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
   const [showBankInfo, setShowBankInfo] = useState<boolean>(() => {
     return localStorage.getItem(SHOW_BANK_INFO_STORAGE_KEY) !== 'false';
   });
+  const [showUnitCatalogInQuote, setShowUnitCatalogInQuote] = useState<boolean>(() => {
+    return localStorage.getItem('alucraft_show_unit_catalog_in_quote') !== 'false';
+  });
   const [showBankEditor, setShowBankEditor] = useState<boolean>(false);
+
+  const handleToggleUnitCatalogInQuote = (checked: boolean) => {
+    setShowUnitCatalogInQuote(checked);
+    localStorage.setItem('alucraft_show_unit_catalog_in_quote', checked ? 'true' : 'false');
+  };
 
   const handleSaveBankInfo = (next: CompanyBankInfo) => {
     setCompanyBankInfo(next);
@@ -4101,6 +4111,19 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 </span>
                             </label>
 
+                            <label className="flex items-center gap-2 cursor-pointer select-none bg-slate-950 px-4 py-2.5 rounded-xl border border-slate-800 hover:border-slate-700 transition" title={lang === 'tr' ? 'Teklif çıktısının sonuna 1/30 ölçekli ünite çizimi katalog sayfalarını ekler' : 'Appends 1/30 scaled unit elevation catalog pages to the proposal print'}>
+                                <input
+                                    type="checkbox"
+                                    checked={showUnitCatalogInQuote}
+                                    onChange={e => handleToggleUnitCatalogInQuote(e.target.checked)}
+                                    className="rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-0 focus:ring-offset-0 w-4 h-4 cursor-pointer"
+                                />
+                                <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                                    <Ruler size={14} className={showUnitCatalogInQuote ? "text-violet-400" : "text-slate-500"} />
+                                    {lang === 'tr' ? '1/30 Ünite Çizimi' : '1/30 Unit Catalog'}
+                                </span>
+                            </label>
+
                             <button
                                 type="button"
                                 onClick={() => setShowBankEditor(prev => !prev)}
@@ -5273,6 +5296,25 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 {lang === 'tr' 
                                     ? 'ALUMETRIC DEMO SÜRÜMÜ • 3 GÜNLÜK DENEME KULLANIMI • TEKLİF GEÇERLİLİĞİ DEMO KAPSAMINDADIR' 
                                     : 'ALUMETRIC DEMO VERSION • 3-DAY TRIAL USE • QUOTATION VALIDITY IS FOR DEMO EVALUATION ONLY'}
+                            </div>
+                        )}
+
+                        {/* Scaled 1/30 Unit Elevation Catalog Annex */}
+                        {showUnitCatalogInQuote && project.units.length > 0 && (
+                            <div className="mt-10 print:mt-0">
+                                <UnitElevationCatalogPages
+                                    units={project.units}
+                                    systems={systems}
+                                    lang={lang}
+                                    projectName={project.name}
+                                    projectNumber={project.projectNumber}
+                                    scale={30}
+                                    coloredProfiles={false}
+                                    startWithPageBreak={true}
+                                    operatorName={(() => {
+                                      try { return localStorage.getItem('alumetric_saw_operator') || ''; } catch { return ''; }
+                                    })()}
+                                />
                             </div>
                         )}
 
@@ -7892,6 +7934,12 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                             <button onClick={() => setProductionSubTab('production-list')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${productionSubTab === 'production-list' ? 'bg-amber-600 text-white shadow-lg shadow-amber-500/20' : 'text-slate-400 hover:text-white'}`}>
                                 {lang === 'tr' ? 'İmalat Listesi' : 'Production List'}
                             </button>
+                            <button onClick={() => setProductionSubTab('unit-drawings')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${productionSubTab === 'unit-drawings' ? 'bg-violet-600 text-white shadow-lg shadow-violet-500/20' : 'text-slate-400 hover:text-white'}`}>
+                                {lang === 'tr' ? 'Ünite Çizimi (1/30)' : 'Unit Drawings (1/30)'}
+                            </button>
+                            <button onClick={() => setProductionSubTab('section-sheets')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${productionSubTab === 'section-sheets' ? 'bg-teal-600 text-white shadow-lg shadow-teal-500/20' : 'text-slate-400 hover:text-white'}`}>
+                                {lang === 'tr' ? 'Kesit Paftaları' : 'Section Sheets'}
+                            </button>
                             <button onClick={() => setProductionSubTab('glass')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${productionSubTab === 'glass' ? 'bg-blue-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}>{t(lang, 'glassList')}</button>
                         </div>
                         <button onClick={() => window.print()} className="flex items-center gap-2 px-5 py-2.5 bg-sky-500 hover:bg-sky-400 text-white rounded-xl text-xs font-bold transition-all shadow-lg border border-transparent">
@@ -8353,6 +8401,30 @@ const ProjectView: React.FC<ProjectViewProps> = ({ project, systems, accessories
                                 accessories={accessories}
                                 lang={lang}
                                 projectName={project.name}
+                            />
+                        </div>
+                    )}
+
+                    {productionSubTab === 'unit-drawings' && (
+                        <div className="space-y-6 animate-in slide-in-from-bottom-4">
+                            <UnitElevationCatalogReport
+                                units={project.units}
+                                systems={systems}
+                                lang={lang}
+                                projectName={project.name}
+                                projectNumber={project.projectNumber}
+                            />
+                        </div>
+                    )}
+
+                    {productionSubTab === 'section-sheets' && (
+                        <div className="space-y-6 animate-in slide-in-from-bottom-4">
+                            <UnitSectionSheetsReport
+                                units={project.units}
+                                systems={systems}
+                                lang={lang}
+                                projectName={project.name}
+                                projectNumber={project.projectNumber}
                             />
                         </div>
                     )}
